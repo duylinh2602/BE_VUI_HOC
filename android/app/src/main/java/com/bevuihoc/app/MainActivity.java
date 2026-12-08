@@ -1,6 +1,8 @@
 package com.bevuihoc.app;
 
+import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowManager;
 import androidx.activity.EdgeToEdge;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -13,6 +15,19 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
+        enableImmersiveMode();
+        getWindow().getDecorView().post(this::enableImmersiveMode);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
         enableImmersiveMode();
     }
 

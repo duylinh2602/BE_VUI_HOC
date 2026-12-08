@@ -1,15 +1,24 @@
 import { motion } from 'framer-motion';
 import { BookOpen, RefreshCw, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GameHeader } from '../../components/ui/GameHeader';
+import { GameShell } from '../../components/ui/GameShell';
 import { audioEngine } from '../../core/audioEngine';
 import {
   pickDistractors,
   pickNonRepeating,
   shuffleArray,
 } from '../../core/gameUtils';
-import type { AlphabetItem, Level, VocabItem } from '../../core/types';
-import { ALPHABET_ITEMS } from '../../data/alphabet';
+import type {
+  AlphabetItem,
+  Level,
+  TraceableCharacter,
+  VocabItem,
+} from '../../core/types';
+import {
+  ALPHABET_ITEMS,
+  TRACEABLE_DIGITS,
+  TRACEABLE_LETTERS,
+} from '../../data/alphabet';
 import { ASSET_MANIFEST } from '../../data/assetManifest';
 import {
   filterVocabByTheme,
@@ -28,6 +37,89 @@ export interface AlphabetModuleProps {
 }
 
 type ExploreTab = 'letters' | 'vocab';
+type QuizMode = 'find' | 'initial';
+
+const LEADING_CLASSIFIERS = [
+  'con ',
+  'quả ',
+  'cái ',
+  'chiếc ',
+  'bông ',
+  'đôi ',
+  'ngôi ',
+  'đám ',
+  'chùm ',
+  'hộp ',
+  'que ',
+  'củ ',
+  'ổ ',
+  'chú ',
+  'cô ',
+  'bạn ',
+  'ông ',
+  'vầng ',
+  'tia ',
+  'ngọn ',
+  'cây ',
+  'quyển ',
+];
+
+function stripVietnameseToneOnly(ch: string): string {
+  return ch
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300\u0301\u0303\u0309\u0323]/g, '')
+    .normalize('NFC');
+}
+
+function getInitialAlphabetForVocab(item: VocabItem): AlphabetItem | null {
+  let core = item.word.trim().toLowerCase();
+  for (const prefix of LEADING_CLASSIFIERS) {
+    if (core.startsWith(prefix)) {
+      core = core.slice(prefix.length).trim();
+      break;
+    }
+  }
+  if (!core) return null;
+  const firstLetter = stripVietnameseToneOnly(core[0]);
+  return ALPHABET_ITEMS.find((letter) => letter.lowercase === firstLetter) ?? null;
+}
+
+const INITIAL_LETTER_CANDIDATES: ReadonlyArray<{
+  vocab: VocabItem;
+  letter: AlphabetItem;
+}> = VOCABULARY_ITEMS.map((vocab) => ({
+  vocab,
+  letter: getInitialAlphabetForVocab(vocab),
+})).filter(
+  (pair): pair is { vocab: VocabItem; letter: AlphabetItem } =>
+    pair.letter !== null,
+);
+
+interface InitialQuestion {
+  targetVocab: VocabItem;
+  targetLetter: AlphabetItem;
+  options: ReadonlyArray<AlphabetItem>;
+}
+
+function buildInitialQuestion(lastVocabId: string | null): InitialQuestion {
+  const picked = pickNonRepeating(
+    INITIAL_LETTER_CANDIDATES,
+    lastVocabId,
+    (p) => p.vocab.id,
+  );
+  const distractors = pickDistractors(
+    ALPHABET_ITEMS,
+    picked.letter.id,
+    2,
+    (l) => l.id,
+  );
+  return {
+    targetVocab: picked.vocab,
+    targetLetter: picked.letter,
+    options: shuffleArray([picked.letter, ...distractors]),
+  };
+}
 
 interface FindQuestion {
   kind: 'letter' | 'vocab';
@@ -81,10 +173,7 @@ function buildFindQuestion(lastTargetId: string | null): FindQuestion {
 }
 
 /**
- * Module 1: Alphabet & Vocabulary across Levels 1-3:
- * - Level 1: Explore 29 Vietnamese letters + 5 vocabulary themes
- * - Level 2: Listen & Find among 4 large cards
- * - Level 3: Canvas letter tracing with 75% path completion
+ * Module 1: Alphabet & Vocabulary across Levels 1-3, single-viewport responsive.
  */
 export function AlphabetModule({
   level,
@@ -93,21 +182,24 @@ export function AlphabetModule({
   onEarnStar,
   onBackHome,
 }: AlphabetModuleProps) {
-  // Level 1 state
   const [exploreTab, setExploreTab] = useState<ExploreTab>('letters');
   const [themeFilter, setThemeFilter] = useState<VocabThemeMeta['id']>('all');
   const [activeExploreId, setActiveExploreId] = useState<string>('a');
 
-  // Level 2 state
+  const [quizMode, setQuizMode] = useState<QuizMode>('find');
   const [findQuestion, setFindQuestion] = useState<FindQuestion>(() =>
     buildFindQuestion(null),
   );
+  const [initialQuestion, setInitialQuestion] = useState<InitialQuestion>(() =>
+    buildInitialQuestion(null),
+  );
+  const [revealedInitial, setRevealedInitial] = useState(false);
   const [shakeId, setShakeId] = useState<string | null>(null);
   const [correctStreak, setCorrectStreak] = useState(0);
   const findLockRef = useRef(false);
 
-  // Level 3 state
-  const [traceLetter, setTraceLetter] = useState<AlphabetItem>(ALPHABET_ITEMS[0]);
+  const [traceMode, setTraceMode] = useState<'letters' | 'digits'>('letters');
+  const [traceChar, setTraceChar] = useState<TraceableCharacter>(TRACEABLE_LETTERS[0]);
   const [traceSolved, setTraceSolved] = useState(false);
 
   const visibleVocab = useMemo(
@@ -115,38 +207,35 @@ export function AlphabetModule({
     [themeFilter],
   );
 
-  const playCurrentPrompt = useCallback(() => {
+  const getPromptSequence = useCallback((): string[] => {
     if (level === 1) {
-      if (exploreTab === 'letters') {
-        const found = ALPHABET_ITEMS.find((l) => l.id === activeExploreId) ?? ALPHABET_ITEMS[0];
-        void audioEngine.playVoice(found.exampleAudioKey);
-      } else {
-        const found = VOCABULARY_ITEMS.find((v) => v.id === activeExploreId) ?? VOCABULARY_ITEMS[0];
-        void audioEngine.playVoice(found.audioKey);
+      return ['instructions/alphabet_explore'];
+    }
+    if (level === 2) {
+      if (quizMode === 'initial') {
+        return [initialQuestion.targetVocab.audioKey, 'instructions/alphabet_initial'];
       }
-      return;
-    }
-
-    if (level === 2) {
       const lead =
-        findQuestion.kind === 'letter' ? 'prompts/tim_chu' : 'prompts/nghe_va_chon';
-      void audioEngine.playSequence([lead, findQuestion.audioKey]);
-      return;
+        findQuestion.kind === 'letter'
+          ? 'instructions/alphabet_quiz'
+          : 'prompts/nghe_va_chon';
+      return [lead, findQuestion.audioKey];
     }
+    return ['instructions/alphabet_trace_prefix', traceChar.audioKey];
+  }, [level, quizMode, findQuestion, initialQuestion, traceChar]);
 
-    void audioEngine.playVoice(traceLetter.audioKey);
-  }, [level, exploreTab, activeExploreId, findQuestion, traceLetter]);
+  const playCurrentPrompt = useCallback(() => {
+    const seq = getPromptSequence();
+    if (seq.length === 1) {
+      void audioEngine.playVoice(seq[0]);
+    } else {
+      void audioEngine.playSequence(seq);
+    }
+  }, [getPromptSequence]);
 
-  // Auto-speak prompt when entering Level 2 or changing question/trace letter
   useEffect(() => {
-    if (level === 2) {
-      const lead =
-        findQuestion.kind === 'letter' ? 'prompts/tim_chu' : 'prompts/nghe_va_chon';
-      void audioEngine.playSequence([lead, findQuestion.audioKey]);
-    } else if (level === 3) {
-      void audioEngine.playVoice(traceLetter.audioKey);
-    }
-  }, [level, findQuestion, traceLetter]);
+    return audioEngine.scheduleAutoNarrate(getPromptSequence(), 200);
+  }, [getPromptSequence]);
 
   const handleSelectLetter = (item: AlphabetItem) => {
     setActiveExploreId(item.id);
@@ -161,12 +250,18 @@ export function AlphabetModule({
   };
 
   const handleAnswerFind = (optionId: string) => {
-    if (findLockRef.current) {
-      return;
-    }
+    if (findLockRef.current) return;
 
-    if (optionId === findQuestion.targetId) {
+    const targetId =
+      quizMode === 'initial'
+        ? initialQuestion.targetLetter.id
+        : findQuestion.targetId;
+
+    if (optionId === targetId) {
       findLockRef.current = true;
+      if (quizMode === 'initial') {
+        setRevealedInitial(true);
+      }
       audioEngine.playSfx('sfx/correct');
       const nextStreak = correctStreak + 1;
       if (nextStreak >= 3) {
@@ -174,12 +269,24 @@ export function AlphabetModule({
         onEarnStar(1);
       } else {
         setCorrectStreak(nextStreak);
-        void audioEngine.playRandomPraise();
+        if (quizMode === 'initial') {
+          void audioEngine.playSequence([
+            initialQuestion.targetLetter.audioKey,
+            'praises/praise-01',
+          ]);
+        } else {
+          void audioEngine.playRandomPraise();
+        }
       }
       window.setTimeout(() => {
-        setFindQuestion((prev) => buildFindQuestion(prev.targetId));
+        if (quizMode === 'initial') {
+          setRevealedInitial(false);
+          setInitialQuestion((prev) => buildInitialQuestion(prev.targetVocab.id));
+        } else {
+          setFindQuestion((prev) => buildFindQuestion(prev.targetId));
+        }
         findLockRef.current = false;
-      }, 650);
+      }, 850);
       return;
     }
 
@@ -189,11 +296,17 @@ export function AlphabetModule({
     window.setTimeout(() => setShakeId(null), 500);
   };
 
-  const handleNextTraceLetter = () => {
+  const handleSwitchTraceMode = (nextMode: 'letters' | 'digits') => {
+    audioEngine.playSfx('sfx/click');
+    setTraceMode(nextMode);
     setTraceSolved(false);
-    setTraceLetter((prev) =>
-      pickNonRepeating(ALPHABET_ITEMS, prev.id, (item) => item.id),
-    );
+    setTraceChar(nextMode === 'letters' ? TRACEABLE_LETTERS[0] : TRACEABLE_DIGITS[0]);
+  };
+
+  const handleNextTraceChar = () => {
+    setTraceSolved(false);
+    const pool = traceMode === 'letters' ? TRACEABLE_LETTERS : TRACEABLE_DIGITS;
+    setTraceChar((prev) => pickNonRepeating(pool, prev.id, (item) => item.id));
   };
 
   const activeLetterObj =
@@ -201,34 +314,29 @@ export function AlphabetModule({
   const activeLetterVocab = ASSET_MANIFEST[activeLetterObj.exampleVocabId];
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="relative flex h-full w-full flex-col overflow-hidden bg-gradient-to-br from-rose-50 via-amber-50 to-sky-50"
+    <GameShell
+      title="Chữ Cái & Từ Vựng"
+      titleColorClass="text-rose-800"
+      bgClassName="bg-gradient-to-br from-rose-50 via-amber-50 to-sky-50"
+      level={level}
+      totalStars={totalStars}
+      progressText={level === 2 ? `${correctStreak}/3` : undefined}
+      onChangeLevel={onChangeLevel}
+      onRepeatPrompt={playCurrentPrompt}
+      onBackHome={onBackHome}
     >
-      <GameHeader
-        title="Chữ Cái & Từ Vựng"
-        titleColorClass="text-rose-800"
-        level={level}
-        totalStars={totalStars}
-        onChangeLevel={onChangeLevel}
-        onRepeatPrompt={playCurrentPrompt}
-        onBackHome={onBackHome}
-      />
-
       {/* LEVEL 1: EXPLORE 29 LETTERS & 5 VOCABULARY THEMES */}
       {level === 1 && (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 px-3 pb-3 sm:px-6 sm:pb-4">
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-2">
+        <div className="flex min-h-0 w-full max-w-5xl flex-1 flex-col gap-1.5">
+          <div className="flex shrink-0 items-center justify-between gap-2 overflow-x-auto">
+            <div className="flex shrink-0 gap-1.5">
               <button
                 type="button"
                 onClick={() => {
                   audioEngine.playSfx('sfx/click');
                   setExploreTab('letters');
                 }}
-                className={`rounded-2xl px-4 py-2 text-sm font-extrabold shadow-xs sm:text-base ${
+                className={`rounded-2xl px-3 py-1.5 text-xs font-extrabold whitespace-nowrap shadow-xs md:text-sm ${
                   exploreTab === 'letters'
                     ? 'bg-rose-500 text-white'
                     : 'bg-white text-slate-700'
@@ -242,19 +350,19 @@ export function AlphabetModule({
                   audioEngine.playSfx('sfx/click');
                   setExploreTab('vocab');
                 }}
-                className={`flex items-center gap-1.5 rounded-2xl px-4 py-2 text-sm font-extrabold shadow-xs sm:text-base ${
+                className={`flex items-center gap-1 rounded-2xl px-3 py-1.5 text-xs font-extrabold whitespace-nowrap shadow-xs md:text-sm ${
                   exploreTab === 'vocab'
                     ? 'bg-sky-500 text-white'
                     : 'bg-white text-slate-700'
                 }`}
               >
-                <BookOpen className="h-4 w-4" />
-                Thẻ Từ Vựng ({VOCABULARY_ITEMS.length})
+                <BookOpen className="h-3.5 w-3.5" />
+                Từ Vựng ({VOCABULARY_ITEMS.length})
               </button>
             </div>
 
             {exploreTab === 'vocab' && (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex shrink-0 gap-1">
                 {VOCAB_THEMES.map((theme) => (
                   <button
                     key={theme.id}
@@ -263,7 +371,7 @@ export function AlphabetModule({
                       audioEngine.playSfx('sfx/click');
                       setThemeFilter(theme.id);
                     }}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-bold sm:text-sm ${
+                    className={`rounded-xl px-2.5 py-1 text-xs font-bold whitespace-nowrap ${
                       themeFilter === theme.id
                         ? 'bg-amber-400 text-amber-950'
                         : 'bg-white/90 text-slate-600'
@@ -277,36 +385,34 @@ export function AlphabetModule({
           </div>
 
           {exploreTab === 'letters' ? (
-            <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-12">
-              {/* Spotlight card */}
-              <div className="hidden flex-col items-center justify-center rounded-3xl border-4 border-white bg-white/90 p-4 text-center shadow-lg lg:col-span-4 lg:flex">
+            <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 lg:grid-cols-12">
+              <div className="hidden flex-col items-center justify-center rounded-3xl border-4 border-white bg-white/90 p-3 text-center shadow-lg lg:col-span-4 lg:flex">
                 <motion.div
                   key={activeLetterObj.id}
                   initial={{ scale: 0.85 }}
                   animate={{ scale: 1 }}
-                  className={`flex h-32 w-32 items-center justify-center rounded-3xl border-4 text-6xl font-extrabold shadow-md ${activeLetterObj.colorClass}`}
+                  className={`flex h-28 w-28 items-center justify-center rounded-3xl border-4 text-5xl font-extrabold shadow-md ${activeLetterObj.colorClass}`}
                 >
                   {activeLetterObj.uppercase} {activeLetterObj.lowercase}
                 </motion.div>
-                <p className="mt-3 text-xl font-extrabold text-slate-800">
+                <p className="mt-2 text-lg font-extrabold text-slate-800">
                   Chữ “{activeLetterObj.phoneticName}”
                 </p>
                 {activeLetterVocab && (
-                  <div className="mt-3 flex items-center gap-3 rounded-2xl bg-amber-50 px-4 py-2">
+                  <div className="mt-2 flex items-center gap-2 rounded-2xl bg-amber-50 px-3 py-1.5">
                     <img
                       src={activeLetterVocab.imagePath}
                       alt={activeLetterVocab.word}
-                      className="h-12 w-12 object-contain"
+                      className="h-10 w-10 object-contain"
                     />
-                    <span className="text-base font-bold text-amber-900">
+                    <span className="text-sm font-bold text-amber-900">
                       {activeLetterVocab.word}
                     </span>
                   </div>
                 )}
               </div>
 
-              {/* 29 letters grid */}
-              <div className="grid min-h-0 flex-1 grid-cols-6 gap-2 overflow-y-auto rounded-3xl bg-white/60 p-2.5 sm:grid-cols-8 lg:col-span-8 lg:grid-cols-6">
+              <div className="grid min-h-0 flex-1 grid-cols-6 gap-1.5 overflow-y-auto rounded-3xl bg-white/60 p-2 sm:grid-cols-8 lg:col-span-8 lg:grid-cols-6">
                 {ALPHABET_ITEMS.map((item) => {
                   const selected = activeExploreId === item.id;
                   return (
@@ -314,16 +420,15 @@ export function AlphabetModule({
                       key={item.id}
                       type="button"
                       whileTap={{ scale: 0.9 }}
-                      animate={selected ? { scale: 1.07 } : { scale: 1 }}
                       onClick={() => handleSelectLetter(item)}
-                      className={`flex flex-col items-center justify-center rounded-2xl border-2 py-2 shadow-sm transition ${item.colorClass} ${
-                        selected ? 'ring-4 ring-rose-400' : ''
+                      className={`flex flex-col items-center justify-center rounded-2xl border-2 py-1.5 shadow-xs transition ${item.colorClass} ${
+                        selected ? 'ring-3 ring-rose-400' : ''
                       }`}
                     >
-                      <span className="text-2xl leading-none font-extrabold sm:text-3xl">
+                      <span className="text-xl leading-none font-extrabold md:text-2xl">
                         {item.uppercase}
                       </span>
-                      <span className="mt-0.5 text-xs font-bold opacity-80">
+                      <span className="mt-0.5 text-[11px] font-bold opacity-80">
                         {item.lowercase}
                       </span>
                     </motion.button>
@@ -332,7 +437,7 @@ export function AlphabetModule({
               </div>
             </div>
           ) : (
-            <div className="grid min-h-0 flex-1 grid-cols-4 gap-2.5 overflow-y-auto rounded-3xl bg-white/60 p-3 sm:grid-cols-5 lg:grid-cols-7">
+            <div className="grid min-h-0 flex-1 grid-cols-5 gap-2 overflow-y-auto rounded-3xl bg-white/60 p-2 md:grid-cols-7">
               {visibleVocab.map((item) => {
                 const selected = activeExploreId === item.id;
                 return (
@@ -340,18 +445,17 @@ export function AlphabetModule({
                     key={item.id}
                     type="button"
                     whileTap={{ scale: 0.92 }}
-                    animate={selected ? { scale: 1.08, y: -4 } : { scale: 1, y: 0 }}
                     onClick={() => handleSelectVocab(item)}
-                    className={`flex flex-col items-center justify-center rounded-2xl border-2 border-white bg-white p-2 text-center shadow-sm ${
-                      selected ? 'ring-4 ring-sky-400' : ''
+                    className={`flex flex-col items-center justify-center rounded-2xl border-2 border-white bg-white p-1.5 text-center shadow-xs ${
+                      selected ? 'ring-3 ring-sky-400' : ''
                     }`}
                   >
                     <img
                       src={item.imagePath}
                       alt={item.word}
-                      className="h-14 w-14 object-contain sm:h-16 sm:w-16"
+                      className="h-12 w-12 object-contain md:h-16 md:w-16"
                     />
-                    <span className="mt-1.5 line-clamp-1 text-xs font-extrabold text-slate-800 sm:text-sm">
+                    <span className="mt-1 line-clamp-1 text-xs font-extrabold text-slate-800">
                       {item.word}
                     </span>
                   </motion.button>
@@ -362,122 +466,244 @@ export function AlphabetModule({
         </div>
       )}
 
-      {/* LEVEL 2: LISTEN & FIND */}
+      {/* LEVEL 2: LISTEN & FIND OR INITIAL LETTER */}
       {level === 2 && (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-4 pb-5">
-          <div className="flex items-center gap-3 rounded-3xl border-2 border-white bg-white/90 px-5 py-2.5 shadow-md">
-            <img
-              src="/assets/mascot.png"
-              alt="Gấu Con"
-              className="h-12 w-12 object-contain"
-            />
-            <div>
-              <p className="text-lg font-extrabold text-rose-800 sm:text-xl">
-                {findQuestion.label}
-              </p>
-              <div className="mt-1 flex items-center gap-1.5">
-                {[0, 1, 2].map((dot) => (
-                  <span
-                    key={dot}
-                    className={`h-2.5 w-8 rounded-full ${
-                      dot < correctStreak ? 'bg-emerald-400' : 'bg-slate-200'
-                    }`}
-                  />
-                ))}
-                <span className="ml-1 text-xs font-bold text-slate-500">
-                  {correctStreak}/3 câu để nhận 1 ★
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid w-full max-w-3xl grid-cols-2 gap-4 sm:grid-cols-4">
-            {findQuestion.options.map((opt) => (
-              <motion.button
-                key={opt.id}
-                type="button"
-                whileTap={{ scale: 0.93 }}
-                animate={
-                  shakeId === opt.id ? { x: [0, -10, 10, -8, 8, 0] } : { x: 0 }
-                }
-                transition={{ duration: 0.4 }}
-                onClick={() => handleAnswerFind(opt.id)}
-                className={`flex h-40 flex-col items-center justify-center rounded-[2rem] border-4 p-4 shadow-lg sm:h-48 ${opt.colorClass}`}
-              >
-                {opt.imagePath ? (
-                  <>
-                    <img
-                      src={opt.imagePath}
-                      alt={opt.label}
-                      className="h-24 w-24 object-contain sm:h-28 sm:w-28"
-                    />
-                    <span className="mt-2 text-base font-extrabold text-slate-800">
-                      {opt.label}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="text-6xl font-extrabold sm:text-7xl">
-                      {opt.label}
-                    </span>
-                    <span className="mt-1 text-lg font-bold opacity-75">
-                      {opt.sublabel}
-                    </span>
-                  </>
-                )}
-              </motion.button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* LEVEL 3: LETTER TRACING CANVAS */}
-      {level === 3 && (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-4 pb-4 sm:flex-row sm:gap-8">
-          <div className="flex flex-col items-center gap-3 text-center">
-            <div
-              className={`flex h-24 w-24 items-center justify-center rounded-3xl border-4 text-5xl font-extrabold shadow-md sm:h-28 sm:w-28 ${traceLetter.colorClass}`}
-            >
-              {traceLetter.uppercase}
-            </div>
-            <p className="text-base font-extrabold text-slate-700 sm:text-lg">
-              Bé hãy di ngón tay theo chấm bi nhé!
-            </p>
-            <div className="flex gap-2">
+        <div className="flex min-h-0 w-full max-w-4xl flex-1 flex-col items-center justify-between gap-2">
+          <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-2">
+            <div className="flex shrink-0 gap-1 rounded-2xl bg-white/90 p-1 shadow-xs">
               <button
                 type="button"
                 onClick={() => {
                   audioEngine.playSfx('sfx/click');
-                  handleNextTraceLetter();
+                  findLockRef.current = false;
+                  setQuizMode('find');
                 }}
-                className="flex items-center gap-1.5 rounded-2xl bg-white px-4 py-2 text-sm font-extrabold text-slate-700 shadow-sm hover:bg-slate-50"
+                className={`rounded-xl px-2.5 py-1 text-xs font-extrabold md:px-3 md:text-sm ${
+                  quizMode === 'find'
+                    ? 'bg-rose-500 text-white'
+                    : 'text-slate-600'
+                }`}
+              >
+                Nghe & Tìm
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  audioEngine.playSfx('sfx/click');
+                  findLockRef.current = false;
+                  setRevealedInitial(false);
+                  setQuizMode('initial');
+                }}
+                className={`rounded-xl px-2.5 py-1 text-xs font-extrabold md:px-3 md:text-sm ${
+                  quizMode === 'initial'
+                    ? 'bg-sky-500 text-white'
+                    : 'text-slate-600'
+                }`}
+              >
+                Chữ Bắt Đầu
+              </button>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2 rounded-2xl border-2 border-white bg-white/90 px-3 py-1 shadow-sm">
+              <img
+                src="/assets/mascot.png"
+                alt="Gấu Con"
+                className="h-7 w-7 object-contain md:h-9 md:w-9"
+              />
+              <p className="text-sm font-extrabold text-rose-800 md:text-lg">
+                {quizMode === 'initial'
+                  ? `${initialQuestion.targetVocab.word} bắt đầu bằng chữ gì?`
+                  : findQuestion.label}
+              </p>
+            </div>
+          </div>
+
+          {quizMode === 'find' ? (
+            <div className="grid min-h-0 w-full flex-1 max-h-[56dvh] grid-cols-4 gap-2.5 md:gap-4">
+              {findQuestion.options.map((opt) => (
+                <motion.button
+                  key={opt.id}
+                  type="button"
+                  whileTap={{ scale: 0.93 }}
+                  animate={
+                    shakeId === opt.id ? { x: [0, -10, 10, -8, 8, 0] } : { x: 0 }
+                  }
+                  transition={{ duration: 0.4 }}
+                  onClick={() => handleAnswerFind(opt.id)}
+                  className={`flex min-h-0 flex-col items-center justify-center rounded-3xl border-4 p-2 shadow-lg md:p-4 ${opt.colorClass}`}
+                >
+                  {opt.imagePath ? (
+                    <>
+                      <img
+                        src={opt.imagePath}
+                        alt={opt.label}
+                        className="min-h-0 flex-1 max-h-[26dvh] w-auto object-contain"
+                      />
+                      <span className="mt-1 shrink-0 text-xs font-extrabold text-slate-800 md:text-base">
+                        {opt.label}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-5xl leading-none font-extrabold md:text-7xl">
+                        {opt.label}
+                      </span>
+                      <span className="mt-1 text-sm font-bold opacity-75 md:text-lg">
+                        {opt.sublabel}
+                      </span>
+                    </>
+                  )}
+                </motion.button>
+              ))}
+            </div>
+          ) : (
+            <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  void audioEngine.playVoice(initialQuestion.targetVocab.audioKey)
+                }
+                className="flex min-h-0 w-full max-w-md flex-1 flex-col items-center justify-center rounded-3xl border-4 border-white bg-white/90 px-4 py-2 shadow-lg"
+              >
+                <img
+                  src={initialQuestion.targetVocab.imagePath}
+                  alt={initialQuestion.targetVocab.word}
+                  className="min-h-0 flex-1 max-h-[30dvh] w-auto object-contain"
+                />
+                <p className="mt-1 shrink-0 text-sm font-extrabold text-slate-700 md:text-lg">
+                  {initialQuestion.targetVocab.word}
+                  {revealedInitial && (
+                    <span className="ml-2 rounded-xl bg-emerald-100 px-2 py-0.5 text-emerald-700">
+                      → Chữ {initialQuestion.targetLetter.uppercase}
+                    </span>
+                  )}
+                </p>
+              </button>
+
+              <div className="grid h-[min(28dvh,96px)] w-full max-w-xl shrink-0 grid-cols-3 gap-3 md:gap-5">
+                {initialQuestion.options.map((opt) => (
+                  <motion.button
+                    key={opt.id}
+                    type="button"
+                    whileTap={{ scale: 0.92 }}
+                    animate={
+                      shakeId === opt.id
+                        ? { x: [0, -10, 10, -8, 8, 0] }
+                        : { x: 0 }
+                    }
+                    transition={{ duration: 0.4 }}
+                    onClick={() => handleAnswerFind(opt.id)}
+                    className={`flex flex-col items-center justify-center rounded-3xl border-4 shadow-lg ${opt.colorClass}`}
+                  >
+                    <span className="text-4xl leading-none font-extrabold md:text-6xl">
+                      {opt.uppercase}
+                    </span>
+                  </motion.button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* LEVEL 3: SEQUENTIAL STROKE-BY-STROKE LETTER & DIGIT TRACING */}
+      {level === 3 && (
+        <LetterTraceCanvas
+          key={traceChar.id}
+          character={traceChar}
+          onCompleted={() => {
+            setTraceSolved(true);
+            onEarnStar(1);
+          }}
+          leftHeaderSlot={
+            <>
+              <div className="flex gap-1 rounded-2xl bg-white/90 p-1 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => handleSwitchTraceMode('letters')}
+                  className={`rounded-xl px-2.5 py-1 text-xs font-extrabold md:px-3 md:text-sm ${
+                    traceMode === 'letters'
+                      ? 'bg-rose-500 text-white'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  29 Chữ Cái
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchTraceMode('digits')}
+                  className={`rounded-xl px-2.5 py-1 text-xs font-extrabold md:px-3 md:text-sm ${
+                    traceMode === 'digits'
+                      ? 'bg-amber-500 text-white'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  Số 0 – 9
+                </button>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div
+                  className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-4 text-4xl font-extrabold shadow-sm md:h-24 md:w-24 md:rounded-3xl md:text-5xl short:h-14 short:w-14 short:text-3xl ${traceChar.colorClass}`}
+                >
+                  {traceChar.label}
+                </div>
+                <p className="text-left text-xs font-extrabold text-slate-700 md:text-base">
+                  Tô theo hạt sáng từ chấm xanh nhé! ({traceChar.strokes.length} nét)
+                </p>
+              </div>
+
+              <div className="flex flex-wrap justify-center gap-1">
+                {(traceMode === 'letters' ? TRACEABLE_LETTERS : TRACEABLE_DIGITS)
+                  .slice(0, 8)
+                  .map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        audioEngine.playSfx('sfx/click');
+                        setTraceSolved(false);
+                        setTraceChar(item);
+                      }}
+                      className={`h-6 min-w-6 rounded-lg px-1.5 text-xs font-extrabold md:h-7 md:min-w-7 ${
+                        traceChar.id === item.id
+                          ? 'bg-rose-500 text-white'
+                          : 'bg-white/90 text-slate-700'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+              </div>
+            </>
+          }
+          leftFooterSlot={
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  audioEngine.playSfx('sfx/click');
+                  handleNextTraceChar();
+                }}
+                className="flex items-center gap-1 rounded-2xl bg-white px-3 py-1.5 text-xs font-extrabold text-slate-700 shadow-sm hover:bg-slate-50 md:px-4 md:py-2 md:text-sm"
               >
                 <RefreshCw className="h-4 w-4" />
-                Đổi chữ khác
+                Đổi {traceMode === 'letters' ? 'chữ' : 'số'} khác
               </button>
               {traceSolved && (
                 <button
                   type="button"
-                  onClick={handleNextTraceLetter}
-                  className="flex items-center gap-1.5 rounded-2xl bg-emerald-500 px-4 py-2 text-sm font-extrabold text-white shadow-sm"
+                  onClick={handleNextTraceChar}
+                  className="flex items-center gap-1 rounded-2xl bg-emerald-500 px-3 py-1.5 text-xs font-extrabold text-white shadow-sm md:px-4 md:py-2 md:text-sm"
                 >
                   <Sparkles className="h-4 w-4" />
-                  Chữ tiếp theo
+                  Tiếp theo
                 </button>
               )}
-            </div>
-          </div>
-
-          <LetterTraceCanvas
-            key={traceLetter.id}
-            letterItem={traceLetter}
-            onCompleted={() => {
-              setTraceSolved(true);
-              onEarnStar(1);
-            }}
-          />
-        </div>
+            </>
+          }
+        />
       )}
-    </motion.div>
+    </GameShell>
   );
 }

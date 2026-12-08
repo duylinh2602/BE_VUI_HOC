@@ -8,11 +8,12 @@ import {
   RotateCcw,
   Save,
   Sparkles,
+  Sticker,
   Trash2,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHomeButton } from '../../components/ui/BackHomeButton';
+import { GameShell } from '../../components/ui/GameShell';
 import { audioEngine } from '../../core/audioEngine';
 import { loadArtworks, saveArtwork } from '../../core/storage';
 import type { ArtworkRecord } from '../../core/types';
@@ -48,13 +49,102 @@ const BRUSH_SIZES: ReadonlyArray<{ size: number; label: string }> = [
   { size: 28, label: 'To' },
 ];
 
-type ColoringMode = 'fill' | 'draw';
+type ColoringMode = 'fill' | 'draw' | 'sticker';
 type BrushTool = 'crayon' | 'rainbow' | 'eraser';
+type StickerKind = 'star' | 'heart' | 'flower' | 'butterfly';
+
+const STICKER_LIST: ReadonlyArray<{ id: StickerKind; emoji: string; label: string }> = [
+  { id: 'star', emoji: '⭐', label: 'Ngôi sao' },
+  { id: 'heart', emoji: '💖', label: 'Trái tim' },
+  { id: 'flower', emoji: '🌸', label: 'Bông hoa' },
+  { id: 'butterfly', emoji: '🦋', label: 'Con bướm' },
+];
+
+function stampStickerOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  sticker: StickerKind,
+  x: number,
+  y: number,
+  scale = 1,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  if (sticker === 'star') {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i += 1) {
+      const r = i % 2 === 0 ? 34 : 15;
+      const angle = (Math.PI / 5) * i - Math.PI / 2;
+      const px = Math.cos(angle) * r;
+      const py = Math.sin(angle) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#d97706';
+    ctx.stroke();
+  } else if (sticker === 'heart') {
+    ctx.beginPath();
+    ctx.moveTo(0, 28);
+    ctx.bezierCurveTo(-36, 4, -36, -24, -15, -24);
+    ctx.bezierCurveTo(-4, -24, 0, -12, 0, -10);
+    ctx.bezierCurveTo(0, -12, 4, -24, 15, -24);
+    ctx.bezierCurveTo(36, -24, 36, 4, 0, 28);
+    ctx.closePath();
+    ctx.fillStyle = '#ec4899';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#be185d';
+    ctx.stroke();
+  } else if (sticker === 'flower') {
+    ctx.fillStyle = '#f472b6';
+    ctx.strokeStyle = '#db2777';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 5; i += 1) {
+      const angle = ((Math.PI * 2) / 5) * i;
+      ctx.beginPath();
+      ctx.arc(Math.cos(angle) * 18, Math.sin(angle) * 18, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+    ctx.strokeStyle = '#ca8a04';
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = '#38bdf8';
+    ctx.strokeStyle = '#0284c7';
+    ctx.lineWidth = 3;
+    [
+      [-16, -10, 16, 14],
+      [16, -10, 16, 14],
+      [-13, 12, 12, 11],
+      [13, 12, 12, 11],
+    ].forEach(([cx, cy, rx, ry]) => {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 5, 22, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#1e293b';
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
 
 /**
- * Module 5: Coloring & Free Drawing ("Bé Tập Tô Màu"):
- * - Smart Tap-to-Fill with fast scanline flood-fill & outline protection
- * - Free drawing with 10 crayons, rainbow brush, eraser, 3 sizes, 15-step undo, & IndexedDB gallery
+ * Module 5: Coloring & Free Drawing ("Bé Tập Tô Màu"), single-viewport responsive.
  */
 export function ColoringModule({
   totalStars,
@@ -73,6 +163,8 @@ export function ColoringModule({
   const [selectedColor, setSelectedColor] = useState(CRAYON_COLORS[0].hex);
   const [brushTool, setBrushTool] = useState<BrushTool>('crayon');
   const [brushSize, setBrushSize] = useState(16);
+  const [activeSticker, setActiveSticker] = useState<StickerKind>('star');
+  const prevCanvasModeRef = useRef<ColoringMode>('fill');
   const [undoCount, setUndoCount] = useState(0);
   const [saveToast, setSaveToast] = useState(false);
 
@@ -130,14 +222,19 @@ export function ColoringModule({
         COLORING_TEMPLATES.find((t) => t.id === templateId) ??
         COLORING_TEMPLATES[0];
       loadTemplateToCanvas(tpl.svgPath);
-    } else {
+    } else if (mode === 'draw' && prevCanvasModeRef.current !== 'sticker') {
       resetToBlankWhite();
     }
+    prevCanvasModeRef.current = mode;
   }, [mode, templateId, loadTemplateToCanvas, resetToBlankWhite]);
 
-  useEffect(() => {
-    void audioEngine.playVoice('prompts/chon_mau');
+  const speakGuide = useCallback(() => {
+    void audioEngine.playVoice('instructions/coloring_guide');
   }, []);
+
+  useEffect(() => {
+    return audioEngine.scheduleAutoNarrate('instructions/coloring_guide', 200);
+  }, [mode]);
 
   const getCanvasPoint = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -178,12 +275,17 @@ export function ColoringModule({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    // Ignore simultaneous secondary fingers (palm rest / multi-touch guard)
-    if (activePointerIdRef.current !== null) {
+    if (activePointerIdRef.current !== null) return;
+    const pt = getCanvasPoint(e.clientX, e.clientY);
+
+    if (mode === 'sticker') {
+      const ctx = canvasRef.current?.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+      pushUndoSnapshot();
+      stampStickerOnCanvas(ctx, activeSticker, pt.x, pt.y, 1);
+      audioEngine.playSfx('sfx/pop');
       return;
     }
-
-    const pt = getCanvasPoint(e.clientX, e.clientY);
 
     if (mode === 'fill') {
       const ctx = canvasRef.current?.getContext('2d', { willReadFrequently: true });
@@ -193,7 +295,6 @@ export function ColoringModule({
       if (didFill) {
         audioEngine.playSfx('sfx/pop');
       } else {
-        // Revert snapshot if fill did not modify any pixel
         undoStackRef.current.pop();
         setUndoCount(undoStackRef.current.length);
       }
@@ -208,9 +309,7 @@ export function ColoringModule({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (mode !== 'draw' || activePointerIdRef.current !== e.pointerId) {
-      return;
-    }
+    if (mode !== 'draw' || activePointerIdRef.current !== e.pointerId) return;
     const pt = getCanvasPoint(e.clientX, e.clientY);
     const prev = lastPointRef.current ?? pt;
     drawBrushSegment(prev, pt);
@@ -252,9 +351,7 @@ export function ColoringModule({
 
   const handleSaveArtwork = async () => {
     const now = Date.now();
-    if (now - lastSavedAtRef.current < 1500) {
-      return;
-    }
+    if (now - lastSavedAtRef.current < 1500) return;
     lastSavedAtRef.current = now;
 
     const canvas = canvasRef.current;
@@ -281,225 +378,252 @@ export function ColoringModule({
     setGalleryOpen(true);
   };
 
+  const modeTabs = (
+    <div className="flex items-center gap-1 rounded-2xl bg-white/90 p-1 shadow-xs">
+      <button
+        type="button"
+        onClick={() => {
+          audioEngine.playSfx('sfx/click');
+          setMode('fill');
+        }}
+        className={`flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-extrabold whitespace-nowrap md:px-3.5 md:text-sm ${
+          mode === 'fill'
+            ? 'bg-violet-500 text-white'
+            : 'text-slate-700 hover:bg-slate-100'
+        }`}
+      >
+        <PaintBucket className="h-3.5 w-3.5" />
+        Tô màu
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          audioEngine.playSfx('sfx/click');
+          setMode('draw');
+        }}
+        className={`flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-extrabold whitespace-nowrap md:px-3.5 md:text-sm ${
+          mode === 'draw'
+            ? 'bg-pink-500 text-white'
+            : 'text-slate-700 hover:bg-slate-100'
+        }`}
+      >
+        <Pencil className="h-3.5 w-3.5" />
+        Vẽ tự do
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          audioEngine.playSfx('sfx/click');
+          setMode('sticker');
+        }}
+        className={`flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-extrabold whitespace-nowrap md:px-3.5 md:text-sm ${
+          mode === 'sticker'
+            ? 'bg-amber-500 text-white'
+            : 'text-slate-700 hover:bg-slate-100'
+        }`}
+      >
+        <Sticker className="h-3.5 w-3.5" />
+        Tem dán
+      </button>
+    </div>
+  );
+
+  const rightControls = (
+    <div className="flex items-center gap-1.5">
+      <button
+        type="button"
+        onClick={() => void handleOpenGallery()}
+        aria-label="Phòng tranh"
+        className="flex h-9 items-center gap-1 rounded-2xl border-2 border-white bg-white px-2.5 text-xs font-extrabold text-violet-800 shadow-sm md:h-11 md:px-3 md:text-sm short:h-9"
+      >
+        <Images className="h-4 w-4" />
+        <span className="hidden md:inline short:hidden">Phòng tranh</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => void handleSaveArtwork()}
+        className="flex h-9 items-center gap-1 rounded-2xl border-2 border-white bg-emerald-500 px-2.5 text-xs font-extrabold text-white shadow-sm md:h-11 md:px-3 md:text-sm short:h-9"
+      >
+        <Save className="h-4 w-4" />
+        <span>Lưu</span>
+      </button>
+    </div>
+  );
+
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="relative flex h-full w-full flex-col overflow-hidden bg-gradient-to-br from-violet-50 via-pink-50 to-amber-50"
+    <GameShell
+      title="Tô Màu"
+      titleColorClass="text-violet-900"
+      bgClassName="bg-gradient-to-br from-violet-50 via-pink-50 to-amber-50"
+      totalStars={totalStars}
+      centerSlot={modeTabs}
+      rightSlot={rightControls}
+      onRepeatPrompt={speakGuide}
+      onBackHome={onBackHome}
     >
-      {/* Top Bar */}
-      <header className="flex shrink-0 items-center justify-between gap-2 px-3 pt-2.5 pb-1.5 sm:px-5">
-        <BackHomeButton onClick={onBackHome} />
-
-        {/* Mode Switch */}
-        <div className="flex items-center gap-2 rounded-3xl bg-white/90 p-1.5 shadow-sm">
-          <button
-            type="button"
-            onClick={() => {
-              audioEngine.playSfx('sfx/click');
-              setMode('fill');
-            }}
-            className={`flex items-center gap-1.5 rounded-2xl px-3 py-1.5 text-sm font-extrabold sm:px-4 sm:text-base ${
-              mode === 'fill'
-                ? 'bg-violet-500 text-white'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <PaintBucket className="h-4 w-4" />
-            Tô màu thông minh
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              audioEngine.playSfx('sfx/click');
-              setMode('draw');
-            }}
-            className={`flex items-center gap-1.5 rounded-2xl px-3 py-1.5 text-sm font-extrabold sm:px-4 sm:text-base ${
-              mode === 'draw'
-                ? 'bg-pink-500 text-white'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <Pencil className="h-4 w-4" />
-            Vẽ tự do
-          </button>
-        </div>
-
-        {/* Actions: Gallery + Save + Stars */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void handleOpenGallery()}
-            className="flex items-center gap-1.5 rounded-2xl border-2 border-white bg-white px-3 py-2 text-xs font-extrabold text-violet-800 shadow-sm hover:bg-violet-50 sm:text-sm"
-          >
-            <Images className="h-4 w-4" />
-            <span className="hidden md:inline">Phòng tranh</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleSaveArtwork()}
-            className="flex items-center gap-1.5 rounded-2xl border-2 border-white bg-emerald-500 px-3 py-2 text-xs font-extrabold text-white shadow-md hover:bg-emerald-600 sm:text-sm"
-          >
-            <Save className="h-4 w-4" />
-            <span>Lưu ({totalStars} ★)</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Main Workspace */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 px-3 pb-3 sm:grid-cols-12 sm:px-5 sm:pb-4">
-        {/* Left Sidebar: Templates (Fill mode) or Tools/Sizes (Draw mode) */}
-        <aside className="flex min-h-0 flex-row gap-2 overflow-x-auto rounded-3xl border-2 border-white bg-white/85 p-2.5 shadow-md sm:col-span-3 sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto">
-          {mode === 'fill' ? (
-            <>
-              <p className="hidden text-xs font-extrabold tracking-wide text-violet-800 uppercase sm:block">
-                Chọn mẫu tranh (8 mẫu)
+      <div className="grid min-h-0 w-full max-w-6xl flex-1 grid-cols-12 gap-2">
+        {/* Left Sidebar */}
+        <aside className="col-span-3 flex min-h-0 flex-col justify-between gap-1.5 rounded-2xl border-2 border-white bg-white/85 p-2 shadow-sm">
+          {mode === 'sticker' ? (
+            <div className="flex min-h-0 flex-1 flex-col justify-center gap-2 overflow-y-auto">
+              <p className="text-center text-xs font-extrabold text-amber-800">
+                Chọn tem rồi chạm vào tranh!
               </p>
-              <div className="flex gap-2 sm:grid sm:grid-cols-2">
-                {COLORING_TEMPLATES.map((tpl) => {
-                  const active = tpl.id === templateId;
-                  return (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      onClick={() => {
-                        audioEngine.playSfx('sfx/click');
-                        setTemplateId(tpl.id);
-                      }}
-                      className={`flex shrink-0 flex-col items-center rounded-2xl border-2 p-2 text-center transition ${
-                        active
-                          ? 'border-violet-500 bg-violet-50 shadow-sm'
-                          : 'border-slate-100 bg-white hover:border-violet-200'
-                      }`}
-                    >
-                      <img
-                        src={tpl.thumbnailPath}
-                        alt={tpl.title}
-                        className="h-12 w-16 object-contain sm:h-14"
-                      />
-                      <span className="mt-1 text-xs font-bold text-slate-700">
-                        {tpl.title}
-                      </span>
-                    </button>
-                  );
-                })}
+              <div className="grid grid-cols-2 gap-1.5">
+                {STICKER_LIST.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => {
+                      audioEngine.playSfx('sfx/click');
+                      setActiveSticker(st.id);
+                    }}
+                    className={`flex flex-col items-center justify-center rounded-xl border-2 py-2 text-center ${
+                      activeSticker === st.id
+                        ? 'border-amber-500 bg-amber-50 shadow-2xs'
+                        : 'border-slate-100 bg-white'
+                    }`}
+                  >
+                    <span className="text-2xl leading-none">{st.emoji}</span>
+                    <span className="mt-1 text-[10px] font-bold text-slate-700">
+                      {st.label}
+                    </span>
+                  </button>
+                ))}
               </div>
-            </>
+            </div>
+          ) : mode === 'fill' ? (
+            <div className="grid min-h-0 flex-1 grid-cols-2 gap-1.5 overflow-y-auto">
+              {COLORING_TEMPLATES.map((tpl) => {
+                const active = tpl.id === templateId;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => {
+                      audioEngine.playSfx('sfx/click');
+                      setTemplateId(tpl.id);
+                    }}
+                    className={`flex flex-col items-center justify-center rounded-xl border-2 p-1 text-center transition ${
+                      active
+                        ? 'border-violet-500 bg-violet-50 shadow-2xs'
+                        : 'border-slate-100 bg-white'
+                    }`}
+                  >
+                    <img
+                      src={tpl.thumbnailPath}
+                      alt={tpl.title}
+                      className="h-9 w-12 object-contain md:h-12"
+                    />
+                    <span className="mt-0.5 truncate text-[10px] font-bold text-slate-700 md:text-xs">
+                      {tpl.title}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           ) : (
-            <div className="flex w-full flex-row items-center gap-3 sm:flex-col sm:items-stretch">
-              <div>
-                <p className="mb-1.5 text-xs font-extrabold text-pink-800 uppercase">
-                  Công cụ
-                </p>
-                <div className="flex gap-1.5 sm:flex-col">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      audioEngine.playSfx('sfx/click');
-                      setBrushTool('crayon');
-                    }}
-                    className={`flex items-center gap-2 rounded-2xl px-3 py-2 text-xs font-extrabold sm:text-sm ${
-                      brushTool === 'crayon'
-                        ? 'bg-pink-500 text-white'
-                        : 'bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    <Palette className="h-4 w-4" />
-                    Bút sáp màu
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      audioEngine.playSfx('sfx/click');
-                      setBrushTool('rainbow');
-                    }}
-                    className={`flex items-center gap-2 rounded-2xl px-3 py-2 text-xs font-extrabold sm:text-sm ${
-                      brushTool === 'rainbow'
-                        ? 'bg-gradient-to-r from-rose-500 via-amber-400 to-sky-500 text-white'
-                        : 'bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    Bút cầu vồng
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      audioEngine.playSfx('sfx/click');
-                      setBrushTool('eraser');
-                    }}
-                    className={`flex items-center gap-2 rounded-2xl px-3 py-2 text-xs font-extrabold sm:text-sm ${
-                      brushTool === 'eraser'
-                        ? 'bg-slate-700 text-white'
-                        : 'bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    <Eraser className="h-4 w-4" />
-                    Cục tẩy
-                  </button>
-                </div>
+            <div className="flex min-h-0 flex-1 flex-col justify-center gap-1.5 overflow-y-auto">
+              <div className="flex flex-col gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioEngine.playSfx('sfx/click');
+                    setBrushTool('crayon');
+                  }}
+                  className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-extrabold ${
+                    brushTool === 'crayon'
+                      ? 'bg-pink-500 text-white'
+                      : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  <Palette className="h-3.5 w-3.5" />
+                  Bút sáp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioEngine.playSfx('sfx/click');
+                    setBrushTool('rainbow');
+                  }}
+                  className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-extrabold ${
+                    brushTool === 'rainbow'
+                      ? 'bg-gradient-to-r from-rose-500 via-amber-400 to-sky-500 text-white'
+                      : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Cầu vồng
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioEngine.playSfx('sfx/click');
+                    setBrushTool('eraser');
+                  }}
+                  className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-extrabold ${
+                    brushTool === 'eraser'
+                      ? 'bg-slate-700 text-white'
+                      : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  <Eraser className="h-3.5 w-3.5" />
+                  Tẩy
+                </button>
               </div>
 
-              <div>
-                <p className="mb-1.5 text-xs font-extrabold text-pink-800 uppercase">
-                  Cỡ nét (3 cỡ)
-                </p>
-                <div className="flex gap-1.5">
-                  {BRUSH_SIZES.map((b) => (
-                    <button
-                      key={b.size}
-                      type="button"
-                      onClick={() => {
-                        audioEngine.playSfx('sfx/click');
-                        setBrushSize(b.size);
+              <div className="flex gap-1">
+                {BRUSH_SIZES.map((b) => (
+                  <button
+                    key={b.size}
+                    type="button"
+                    onClick={() => {
+                      audioEngine.playSfx('sfx/click');
+                      setBrushSize(b.size);
+                    }}
+                    className={`flex flex-1 flex-col items-center justify-center rounded-xl py-1 text-[10px] font-bold ${
+                      brushSize === b.size
+                        ? 'bg-amber-400 text-amber-950'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    <span
+                      className="mb-0.5 rounded-full bg-current"
+                      style={{
+                        width: Math.max(5, b.size * 0.45),
+                        height: Math.max(5, b.size * 0.45),
                       }}
-                      className={`flex flex-1 flex-col items-center justify-center rounded-xl py-2 text-xs font-bold ${
-                        brushSize === b.size
-                          ? 'bg-amber-400 text-amber-950'
-                          : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      <span
-                        className="mb-1 rounded-full bg-current"
-                        style={{
-                          width: Math.max(6, b.size * 0.55),
-                          height: Math.max(6, b.size * 0.55),
-                        }}
-                      />
-                      {b.label}
-                    </button>
-                  ))}
-                </div>
+                    />
+                    {b.label}
+                  </button>
+                ))}
               </div>
             </div>
           )}
 
-          {/* Undo & Clear controls */}
-          <div className="mt-auto flex gap-2 pt-2">
+          <div className="flex shrink-0 gap-1">
             <button
               type="button"
               disabled={undoCount === 0}
               onClick={handleUndo}
-              className="flex flex-1 items-center justify-center gap-1 rounded-2xl bg-amber-100 py-2 text-xs font-extrabold text-amber-900 disabled:opacity-40 sm:text-sm"
+              className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-amber-100 py-1.5 text-[11px] font-extrabold text-amber-900 disabled:opacity-40 md:text-xs"
             >
-              <RotateCcw className="h-4 w-4" />
+              <RotateCcw className="h-3.5 w-3.5" />
               Hoàn tác ({undoCount})
             </button>
             <button
               type="button"
               onClick={handleClear}
-              className="flex items-center justify-center gap-1 rounded-2xl bg-rose-100 px-3 py-2 text-xs font-extrabold text-rose-800 sm:text-sm"
+              aria-label="Xóa bảng"
+              className="flex items-center justify-center rounded-xl bg-rose-100 px-2.5 py-1.5 text-rose-800"
             >
-              <Trash2 className="h-4 w-4" />
-              Xóa
+              <Trash2 className="h-3.5 w-3.5" />
             </button>
           </div>
         </aside>
 
-        {/* Center Canvas + Bottom 10-Crayon Palette */}
-        <div className="flex min-h-0 flex-col items-center justify-between gap-2 sm:col-span-9">
+        {/* Right Workspace: Canvas + 10-Crayon Palette */}
+        <div className="col-span-9 flex min-h-0 flex-col items-center justify-between gap-1.5">
           <div className="relative flex min-h-0 w-full flex-1 items-center justify-center">
             <canvas
               ref={canvasRef}
@@ -510,18 +634,17 @@ export function ColoringModule({
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
               style={{ touchAction: 'none' }}
-              className="max-h-full max-w-full rounded-[2rem] border-4 border-white bg-white shadow-xl"
+              className="max-h-full max-w-full rounded-2xl border-4 border-white bg-white shadow-lg md:rounded-3xl"
             />
 
             {saveToast && (
-              <div className="absolute top-3 rounded-2xl bg-emerald-500 px-4 py-2 text-sm font-extrabold text-white shadow-lg">
-                Đã lưu vào Phòng Tranh Của Bé!
+              <div className="absolute top-2 rounded-xl bg-emerald-500 px-3 py-1 text-xs font-extrabold text-white shadow-md md:text-sm">
+                Đã lưu vào Phòng Tranh!
               </div>
             )}
           </div>
 
-          {/* 10 Bright Crayon Palette */}
-          <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 rounded-3xl border-2 border-white bg-white/90 px-4 py-2 shadow-md">
+          <div className="flex shrink-0 items-center justify-center gap-1.5 rounded-2xl border-2 border-white bg-white/90 px-3 py-1.5 shadow-sm md:gap-2">
             {CRAYON_COLORS.map((c) => {
               const active =
                 selectedColor === c.hex &&
@@ -532,16 +655,14 @@ export function ColoringModule({
                   type="button"
                   aria-label={`Màu ${c.label}`}
                   whileTap={{ scale: 0.9 }}
-                  animate={active ? { y: -6, scale: 1.15 } : { y: 0, scale: 1 }}
+                  animate={active ? { y: -4, scale: 1.15 } : { y: 0, scale: 1 }}
                   onClick={() => {
                     audioEngine.playSfx('sfx/click');
                     setSelectedColor(c.hex);
-                    if (mode === 'draw') {
-                      setBrushTool('crayon');
-                    }
+                    if (mode === 'draw') setBrushTool('crayon');
                   }}
                   style={{ backgroundColor: c.hex }}
-                  className={`h-9 w-9 rounded-full border-4 shadow-sm sm:h-11 sm:w-11 ${
+                  className={`h-7 w-7 rounded-full border-2 shadow-xs md:h-10 md:w-10 md:border-4 short:h-7 short:w-7 ${
                     active ? 'border-slate-800 ring-2 ring-white' : 'border-white'
                   }`}
                 />
@@ -551,7 +672,7 @@ export function ColoringModule({
         </div>
       </div>
 
-      {/* Saved Artworks Gallery Modal ("Phòng Tranh Của Bé") */}
+      {/* Saved Artworks Gallery Modal */}
       <AnimatePresence>
         {galleryOpen && (
           <motion.div
@@ -570,7 +691,7 @@ export function ColoringModule({
               className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-[2rem] border-4 border-violet-200 bg-white shadow-2xl"
             >
               <header className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-                <h2 className="text-xl font-extrabold text-violet-900 sm:text-2xl">
+                <h2 className="text-xl font-extrabold text-violet-900">
                   Phòng Tranh Của Bé ({artworks.length} tranh)
                 </h2>
                 <button
@@ -611,6 +732,6 @@ export function ColoringModule({
           </motion.div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </GameShell>
   );
 }

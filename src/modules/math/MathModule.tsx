@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GameHeader } from '../../components/ui/GameHeader';
+import { GameShell } from '../../components/ui/GameShell';
 import { audioEngine } from '../../core/audioEngine';
 import {
   pickDistractors,
@@ -9,6 +9,7 @@ import {
 } from '../../core/gameUtils';
 import type { Level } from '../../core/types';
 import { getMathVisualItem, MATH_COUNTABLE_IDS } from '../../data/mathLevels';
+import { xylophoneSynth } from '../music/xylophoneSynth';
 
 export interface MathModuleProps {
   level: Level;
@@ -44,6 +45,30 @@ type MathQuestion =
       correctSide: 'left' | 'right';
     }
   | {
+      kind: 'compare-height';
+      signature: string;
+      itemId: string;
+      askMode: 'tall' | 'short';
+      leftTall: boolean;
+      correctSide: 'left' | 'right';
+    }
+  | {
+      kind: 'compare-length';
+      signature: string;
+      itemId: string;
+      askMode: 'long' | 'short_len';
+      leftLong: boolean;
+      correctSide: 'left' | 'right';
+    }
+  | {
+      kind: 'train';
+      signature: string;
+      sequence: number[];
+      missingIndex: number;
+      answer: number;
+      options: number[];
+    }
+  | {
       kind: 'visual-op';
       signature: string;
       op: 'add' | 'subtract';
@@ -74,12 +99,47 @@ function buildCountQuestion(
   };
 }
 
+function buildTrainQuestion(level: Level, lastSig: string | null): MathQuestion {
+  const sequences =
+    level === 2
+      ? [
+          [1, 2, 3, 4],
+          [2, 3, 4, 5],
+          [3, 4, 5, 6],
+        ]
+      : [
+          [4, 5, 6, 7],
+          [5, 6, 7, 8],
+          [6, 7, 8, 9],
+          [7, 8, 9, 10],
+        ];
+  const candidates = sequences.flatMap((seq) =>
+    [1, 2].map((missingIndex) => ({
+      seq,
+      missingIndex,
+      sig: `train-${seq[0]}-${missingIndex}`,
+    })),
+  );
+  const picked = pickNonRepeating(candidates, lastSig, (c) => c.sig);
+  const answer = picked.seq[picked.missingIndex];
+  const pool = level === 2 ? [1, 2, 3, 4, 5, 6] : [4, 5, 6, 7, 8, 9, 10];
+  const distractors = pickDistractors(pool, String(answer), 2, String);
+  return {
+    kind: 'train',
+    signature: picked.sig,
+    sequence: picked.seq,
+    missingIndex: picked.missingIndex,
+    answer,
+    options: shuffleArray([answer, ...distractors]),
+  };
+}
+
 function buildLevel2Question(lastSig: string | null): MathQuestion {
   const roll = Math.random();
-  if (roll < 0.45) {
+  if (roll < 0.3) {
     return buildCountQuestion(5, 10, lastSig);
   }
-  if (roll < 0.75) {
+  if (roll < 0.55) {
     const pairs = [
       [2, 5],
       [3, 7],
@@ -112,25 +172,69 @@ function buildLevel2Question(lastSig: string | null): MathQuestion {
       correctSide,
     };
   }
+  if (roll < 0.72) {
+    const itemId = pickNonRepeating(MATH_COUNTABLE_IDS, lastSig, (x) => `size-${x}`);
+    const askMode: 'bigger' | 'smaller' = Math.random() < 0.5 ? 'bigger' : 'smaller';
+    const leftSize: 'big' | 'small' = Math.random() < 0.5 ? 'big' : 'small';
+    const correctSide =
+      askMode === 'bigger'
+        ? leftSize === 'big'
+          ? 'left'
+          : 'right'
+        : leftSize === 'small'
+          ? 'left'
+          : 'right';
 
-  const itemId = pickNonRepeating(MATH_COUNTABLE_IDS, lastSig, (x) => `size-${x}`);
-  const askMode: 'bigger' | 'smaller' = Math.random() < 0.5 ? 'bigger' : 'smaller';
-  const leftSize: 'big' | 'small' = Math.random() < 0.5 ? 'big' : 'small';
+    return {
+      kind: 'compare-size',
+      signature: `size-${itemId}-${askMode}-${leftSize}`,
+      itemId,
+      askMode,
+      leftSize,
+      correctSide,
+    };
+  }
+  if (roll < 0.87) {
+    const heightItems = ['cai-cay', 'ngoi-nha', 'ten-lua', 'con-gau'] as const;
+    const itemId = pickNonRepeating(heightItems, lastSig, (x) => `height-${x}`);
+    const askMode: 'tall' | 'short' = Math.random() < 0.5 ? 'tall' : 'short';
+    const leftTall = Math.random() < 0.5;
+    const correctSide =
+      askMode === 'tall'
+        ? leftTall
+          ? 'left'
+          : 'right'
+        : !leftTall
+          ? 'left'
+          : 'right';
+    return {
+      kind: 'compare-height',
+      signature: `height-${itemId}-${askMode}-${leftTall}`,
+      itemId,
+      askMode,
+      leftTall,
+      correctSide,
+    };
+  }
+
+  const lengthItems = ['but-chi', 'tau-hoa', 'ca-rot', 'con-thuyen'] as const;
+  const itemId = pickNonRepeating(lengthItems, lastSig, (x) => `len-${x}`);
+  const askMode: 'long' | 'short_len' = Math.random() < 0.5 ? 'long' : 'short_len';
+  const leftLong = Math.random() < 0.5;
   const correctSide =
-    askMode === 'bigger'
-      ? leftSize === 'big'
+    askMode === 'long'
+      ? leftLong
         ? 'left'
         : 'right'
-      : leftSize === 'small'
+      : !leftLong
         ? 'left'
         : 'right';
-
   return {
-    kind: 'compare-size',
-    signature: `size-${itemId}-${askMode}-${leftSize}`,
+    kind: 'compare-length',
+    signature: `len-${itemId}-${askMode}-${leftLong}`,
     itemId,
     askMode,
-    leftSize,
+    leftLong,
     correctSide,
   };
 }
@@ -177,17 +281,20 @@ function buildLevel3Question(lastSig: string | null): MathQuestion {
   };
 }
 
-function buildMathQuestion(level: Level, lastSig: string | null): MathQuestion {
+function buildMathQuestion(
+  level: Level,
+  lastSig: string | null,
+  subMode: 'standard' | 'train' = 'standard',
+): MathQuestion {
   if (level === 1) return buildCountQuestion(1, 5, lastSig);
+  if (subMode === 'train') return buildTrainQuestion(level, lastSig);
   if (level === 2) return buildLevel2Question(lastSig);
   return buildLevel3Question(lastSig);
 }
 
 /**
- * Module 2: Math & Counting across Levels 1-3:
- * - Level 1: Tap-to-count 1..5 with live sequential voiceover
- * - Level 2: Count 1..10 & visual More/Less + Bigger/Smaller comparisons
- * - Level 3: Animated visual addition & subtraction within 5
+ * Module 2: Math & Counting across Levels 1-3, engineered to never clip bottom answer keys
+ * even on 360px-420px tall 20:9 landscape phones.
  */
 export function MathModule({
   level,
@@ -196,10 +303,12 @@ export function MathModule({
   onEarnStar,
   onBackHome,
 }: MathModuleProps) {
+  const [mathSubMode, setMathSubMode] = useState<'standard' | 'train'>('standard');
   const [question, setQuestion] = useState<MathQuestion>(() =>
-    buildMathQuestion(level, null),
+    buildMathQuestion(level, null, 'standard'),
   );
   const [tappedIndices, setTappedIndices] = useState<number[]>([]);
+  const [trainFilled, setTrainFilled] = useState(false);
   const [shakeKey, setShakeKey] = useState<string | null>(null);
   const [roundCount, setRoundCount] = useState(0);
   const answerLockRef = useRef(false);
@@ -207,26 +316,70 @@ export function MathModule({
   const handleLevelSwitch = (nextLevel: Level) => {
     answerLockRef.current = false;
     onChangeLevel(nextLevel);
-    setQuestion(buildMathQuestion(nextLevel, null));
+    const nextSubMode = nextLevel === 1 ? 'standard' : mathSubMode;
+    if (nextLevel === 1) {
+      setMathSubMode('standard');
+    }
+    setQuestion(buildMathQuestion(nextLevel, null, nextSubMode));
     setTappedIndices([]);
+    setTrainFilled(false);
     setRoundCount(0);
   };
 
-  const speakQuestionPrompt = useCallback(() => {
+  const handleSwitchSubMode = (nextMode: 'standard' | 'train') => {
+    if (level === 1) return;
+    audioEngine.playSfx('sfx/click');
+    answerLockRef.current = false;
+    setMathSubMode(nextMode);
+    setTappedIndices([]);
+    setTrainFilled(false);
+    setQuestion(buildMathQuestion(level, null, nextMode));
+  };
+
+  const getPromptVoiceKey = useCallback(() => {
     if (question.kind === 'count') {
-      void audioEngine.playVoice('prompts/dem_ban');
-    } else {
-      void audioEngine.playVoice('prompts/nghe_va_chon');
+      return 'instructions/math_count' as const;
     }
-  }, [question.kind]);
+    if (question.kind === 'train') {
+      return 'instructions/math_train' as const;
+    }
+    if (question.kind === 'compare-qty') {
+      return question.askMode === 'more'
+        ? ('instructions/math_more' as const)
+        : ('instructions/math_less' as const);
+    }
+    if (question.kind === 'compare-size') {
+      return question.askMode === 'bigger'
+        ? ('instructions/math_bigger' as const)
+        : ('instructions/math_smaller' as const);
+    }
+    if (question.kind === 'compare-height') {
+      return question.askMode === 'tall'
+        ? ('instructions/math_tall' as const)
+        : ('instructions/math_short' as const);
+    }
+    if (question.kind === 'compare-length') {
+      return question.askMode === 'long'
+        ? ('instructions/math_long' as const)
+        : ('instructions/math_short_len' as const);
+    }
+    return question.op === 'add'
+      ? ('instructions/math_add' as const)
+      : ('instructions/math_sub' as const);
+  }, [question]);
+
+  const speakQuestionPrompt = useCallback(() => {
+    void audioEngine.playVoice(getPromptVoiceKey());
+  }, [getPromptVoiceKey]);
 
   useEffect(() => {
-    speakQuestionPrompt();
-  }, [question.signature, speakQuestionPrompt]);
+    return audioEngine.scheduleAutoNarrate(getPromptVoiceKey(), 200);
+  }, [level, question.signature, getPromptVoiceKey]);
 
   const advanceQuestion = () => {
     setTappedIndices([]);
-    setQuestion((prev) => buildMathQuestion(level, prev.signature));
+    setTrainFilled(false);
+    setQuestion((prev) => buildMathQuestion(level, prev.signature, mathSubMode));
     answerLockRef.current = false;
   };
 
@@ -267,51 +420,84 @@ export function MathModule({
     window.setTimeout(() => setShakeKey(null), 500);
   };
 
-  const itemAsset = getMathVisualItem(question.itemId);
+  const itemAsset = getMathVisualItem(
+    question.kind === 'train' ? 'tau-hoa' : question.itemId,
+  );
+  const countableBoxStyle = {
+    width: 'clamp(48px, 14dvh, 96px)',
+    height: 'clamp(48px, 14dvh, 96px)',
+  };
+
+  const handleTrainCorrect = () => {
+    if (answerLockRef.current) return;
+    answerLockRef.current = true;
+    setTrainFilled(true);
+    xylophoneSynth.playTrainWhistle(0.85);
+    audioEngine.playSfx('sfx/correct');
+    const nextRound = roundCount + 1;
+    if (nextRound >= 3) {
+      setRoundCount(0);
+      onEarnStar(1);
+    } else {
+      setRoundCount(nextRound);
+      void audioEngine.playRandomPraise();
+    }
+    window.setTimeout(advanceQuestion, 1050);
+  };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="relative flex h-full w-full flex-col overflow-hidden bg-gradient-to-br from-amber-50 via-yellow-50 to-orange-50"
+    <GameShell
+      title="Toán & Tập Đếm"
+      titleColorClass="text-amber-900"
+      bgClassName="bg-gradient-to-br from-amber-50 via-yellow-50 to-orange-50"
+      level={level}
+      totalStars={totalStars}
+      progressText={`${roundCount}/3`}
+      onChangeLevel={handleLevelSwitch}
+      onRepeatPrompt={speakQuestionPrompt}
+      onBackHome={onBackHome}
     >
-      <GameHeader
-        title="Toán & Tập Đếm"
-        titleColorClass="text-amber-900"
-        level={level}
-        totalStars={totalStars}
-        onChangeLevel={handleLevelSwitch}
-        onRepeatPrompt={speakQuestionPrompt}
-        onBackHome={onBackHome}
-      />
-
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-between gap-3 px-4 pt-1 pb-4 sm:px-6 sm:pb-6">
-        {/* Progress bar (3 questions per star) */}
-        <div className="flex items-center gap-2 rounded-full bg-white/90 px-4 py-1.5 shadow-xs">
-          {[0, 1, 2].map((dot) => (
-            <span
-              key={dot}
-              className={`h-2.5 w-8 rounded-full ${
-                dot < roundCount ? 'bg-emerald-400' : 'bg-amber-100'
-              }`}
-            />
-          ))}
-          <span className="text-xs font-extrabold text-amber-800">
-            {roundCount}/3 câu → +1 ★
-          </span>
+      {level >= 2 && (
+        <div className="mb-1 flex shrink-0 items-center justify-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => handleSwitchSubMode('standard')}
+            className={`rounded-2xl px-3 py-1 text-xs font-extrabold shadow-xs md:text-sm ${
+              mathSubMode === 'standard'
+                ? 'bg-amber-500 text-white'
+                : 'bg-white text-slate-700'
+            }`}
+          >
+            {level === 2 ? 'Đếm & So Sánh' : 'Phép Tính'}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSwitchSubMode('train')}
+            className={`rounded-2xl px-3 py-1 text-xs font-extrabold shadow-xs md:text-sm ${
+              mathSubMode === 'train'
+                ? 'bg-emerald-500 text-white'
+                : 'bg-white text-slate-700'
+            }`}
+          >
+            Đoàn Tàu Số
+          </button>
         </div>
+      )}
+      {/* COUNTING QUESTION (Level 1 & Level 2) */}
+      {question.kind === 'count' && (
+        <div className="flex min-h-0 w-full max-w-4xl flex-1 flex-col items-center justify-between gap-2">
+          <p className="shrink-0 text-center text-sm font-extrabold text-amber-900 md:text-xl">
+            Bé chạm từng {itemAsset.spokenPhrase} để đếm nhé!
+          </p>
 
-        {/* COUNTING QUESTION (Level 1 & Level 2) */}
-        {question.kind === 'count' && (
-          <>
-            <div className="text-center">
-              <p className="text-lg font-extrabold text-amber-900 sm:text-2xl">
-                Bé chạm từng bạn {itemAsset.word.toLowerCase()} để đếm rồi chọn số đúng nhé!
-              </p>
-            </div>
-
-            <div className="flex max-w-4xl flex-wrap items-center justify-center gap-3 rounded-[2rem] border-4 border-white bg-white/85 p-4 shadow-lg sm:gap-5 sm:p-6">
+          <div className="flex min-h-0 w-full flex-1 items-center justify-center rounded-3xl border-4 border-white bg-white/85 px-4 py-2 shadow-md">
+            <div
+              className={
+                question.targetCount <= 5
+                  ? 'flex flex-nowrap items-center justify-center gap-2.5 md:gap-5'
+                  : 'grid grid-cols-5 grid-rows-2 place-items-center gap-2 md:gap-4'
+              }
+            >
               {Array.from({ length: question.targetCount }).map((_, idx) => {
                 const order = tappedIndices.indexOf(idx) + 1;
                 const counted = order > 0;
@@ -320,11 +506,11 @@ export function MathModule({
                     key={idx}
                     type="button"
                     whileTap={{ scale: 0.9 }}
-                    animate={counted ? { scale: 1.08, y: -4 } : { scale: 1, y: 0 }}
                     onClick={() => handleTapCountable(idx)}
-                    className={`relative flex h-20 w-20 items-center justify-center rounded-3xl border-4 p-2 transition sm:h-24 sm:w-24 ${
+                    style={countableBoxStyle}
+                    className={`relative flex items-center justify-center rounded-2xl border-2 p-1.5 transition md:rounded-3xl md:border-4 ${
                       counted
-                        ? 'border-emerald-400 bg-emerald-50 shadow-md'
+                        ? 'border-emerald-400 bg-emerald-50 shadow-sm'
                         : 'border-amber-100 bg-amber-50/70'
                     }`}
                   >
@@ -334,7 +520,7 @@ export function MathModule({
                       className="h-full w-full object-contain"
                     />
                     {counted && (
-                      <span className="absolute -top-2 -right-2 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-base font-extrabold text-white shadow-sm">
+                      <span className="absolute -top-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-xs font-extrabold text-white shadow-sm md:h-7 md:w-7 md:text-sm">
                         {order}
                       </span>
                     )}
@@ -342,225 +528,330 @@ export function MathModule({
                 );
               })}
             </div>
+          </div>
 
-            <div className="flex items-center justify-center gap-4">
-              {question.options.map((opt) => (
+          {/* Reserved >= 28% height row for 3 number answer buttons */}
+          <div className="flex h-[min(28dvh,92px)] shrink-0 items-center justify-center gap-4">
+            {question.options.map((opt) => (
+              <motion.button
+                key={opt}
+                type="button"
+                whileTap={{ scale: 0.92 }}
+                animate={
+                  shakeKey === String(opt)
+                    ? { x: [0, -10, 10, -8, 8, 0] }
+                    : { x: 0 }
+                }
+                onClick={() =>
+                  opt === question.targetCount
+                    ? handleCorrect()
+                    : handleWrong(String(opt))
+                }
+                className="flex h-full aspect-[4/3] items-center justify-center rounded-3xl border-4 border-white bg-amber-400 text-3xl font-extrabold text-amber-950 shadow-lg hover:bg-amber-300 md:text-5xl"
+              >
+                {opt}
+              </motion.button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* COMPARE QUANTITY (Level 2) */}
+      {question.kind === 'compare-qty' && (
+        <div className="flex min-h-0 w-full max-w-4xl flex-1 flex-col items-center justify-between gap-2">
+          <p className="shrink-0 text-base font-extrabold text-amber-900 md:text-2xl">
+            {question.askMode === 'more'
+              ? 'Bên nào có NHIỀU HƠN?'
+              : 'Bên nào có ÍT HƠN?'}
+          </p>
+
+          <div className="grid min-h-0 w-full flex-1 grid-cols-2 gap-3 md:gap-6">
+            {(['left', 'right'] as const).map((side) => {
+              const count =
+                side === 'left' ? question.leftCount : question.rightCount;
+              return (
                 <motion.button
-                  key={opt}
+                  key={side}
                   type="button"
-                  whileTap={{ scale: 0.92 }}
+                  whileTap={{ scale: 0.95 }}
                   animate={
-                    shakeKey === String(opt)
-                      ? { x: [0, -10, 10, -8, 8, 0] }
-                      : { x: 0 }
+                    shakeKey === side ? { x: [0, -10, 10, -8, 8, 0] } : { x: 0 }
                   }
                   onClick={() =>
-                    opt === question.targetCount
+                    side === question.correctSide
                       ? handleCorrect()
-                      : handleWrong(String(opt))
+                      : handleWrong(side)
                   }
-                  className="flex h-20 w-24 items-center justify-center rounded-3xl border-4 border-white bg-amber-400 text-4xl font-extrabold text-amber-950 shadow-lg hover:bg-amber-300 sm:h-24 sm:w-28 sm:text-5xl"
+                  className="flex min-h-0 flex-wrap content-center items-center justify-center gap-1.5 rounded-3xl border-4 border-white bg-white/90 p-3 shadow-lg hover:border-amber-300 md:gap-3 md:p-5"
                 >
-                  {opt}
+                  {Array.from({ length: count }).map((_, i) => (
+                    <img
+                      key={i}
+                      src={itemAsset.imagePath}
+                      alt={itemAsset.word}
+                      style={{
+                        width: 'clamp(40px, 12dvh, 72px)',
+                        height: 'clamp(40px, 12dvh, 72px)',
+                      }}
+                      className="object-contain"
+                    />
+                  ))}
                 </motion.button>
-              ))}
-            </div>
-          </>
-        )}
+              );
+            })}
+          </div>
+        </div>
+      )}
 
-        {/* COMPARE QUANTITY (Level 2) */}
-        {question.kind === 'compare-qty' && (
-          <>
-            <p className="text-xl font-extrabold text-amber-900 sm:text-2xl">
-              {question.askMode === 'more'
-                ? 'Bên nào có NHIỀU HƠN?'
-                : 'Bên nào có ÍT HƠN?'}
-            </p>
+      {/* COMPARE SIZE (Level 2) */}
+      {question.kind === 'compare-size' && (
+        <div className="flex min-h-0 w-full max-w-3xl flex-1 flex-col items-center justify-between gap-2">
+          <p className="shrink-0 text-base font-extrabold text-amber-900 md:text-2xl">
+            {question.askMode === 'bigger'
+              ? 'Hình nào TO HƠN?'
+              : 'Hình nào NHỎ HƠN?'}
+          </p>
 
-            <div className="grid w-full max-w-4xl flex-1 grid-cols-2 gap-4 sm:gap-6">
-              {(['left', 'right'] as const).map((side) => {
-                const count =
-                  side === 'left' ? question.leftCount : question.rightCount;
-                return (
-                  <motion.button
-                    key={side}
-                    type="button"
-                    whileTap={{ scale: 0.95 }}
-                    animate={
-                      shakeKey === side ? { x: [0, -10, 10, -8, 8, 0] } : { x: 0 }
-                    }
-                    onClick={() =>
-                      side === question.correctSide
-                        ? handleCorrect()
-                        : handleWrong(side)
-                    }
-                    className="flex flex-wrap content-center items-center justify-center gap-2 rounded-[2rem] border-4 border-white bg-white/90 p-4 shadow-xl hover:border-amber-300 sm:gap-3 sm:p-6"
-                  >
-                    {Array.from({ length: count }).map((_, i) => (
-                      <img
-                        key={i}
-                        src={itemAsset.imagePath}
-                        alt={itemAsset.word}
-                        className="h-14 w-14 object-contain sm:h-16 sm:w-16"
-                      />
-                    ))}
-                  </motion.button>
-                );
-              })}
-            </div>
-          </>
-        )}
+          <div className="grid min-h-0 w-full flex-1 grid-cols-2 gap-4">
+            {(['left', 'right'] as const).map((side) => {
+              const isBig =
+                (side === 'left' && question.leftSize === 'big') ||
+                (side === 'right' && question.leftSize === 'small');
+              return (
+                <motion.button
+                  key={side}
+                  type="button"
+                  whileTap={{ scale: 0.95 }}
+                  animate={
+                    shakeKey === side ? { x: [0, -10, 10, -8, 8, 0] } : { x: 0 }
+                  }
+                  onClick={() =>
+                    side === question.correctSide
+                      ? handleCorrect()
+                      : handleWrong(side)
+                  }
+                  className="flex min-h-0 items-center justify-center rounded-3xl border-4 border-white bg-white/90 p-4 shadow-lg hover:border-amber-300"
+                >
+                  <img
+                    src={itemAsset.imagePath}
+                    alt={itemAsset.word}
+                    className={`object-contain ${
+                      isBig
+                        ? 'h-[min(42dvh,180px)] w-auto'
+                        : 'h-[min(18dvh,76px)] w-auto'
+                    }`}
+                  />
+                </motion.button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
-        {/* COMPARE SIZE (Level 2) */}
-        {question.kind === 'compare-size' && (
-          <>
-            <p className="text-xl font-extrabold text-amber-900 sm:text-2xl">
-              {question.askMode === 'bigger'
-                ? 'Hình nào TO HƠN?'
-                : 'Hình nào NHỎ HƠN?'}
-            </p>
+      {/* COMPARE HEIGHT (Level 2: Cao / Thấp) */}
+      {question.kind === 'compare-height' && (
+        <div className="flex min-h-0 w-full max-w-3xl flex-1 flex-col items-center justify-between gap-2">
+          <p className="shrink-0 text-base font-extrabold text-amber-900 md:text-2xl">
+            {question.askMode === 'tall'
+              ? 'Hình nào CAO HƠN?'
+              : 'Hình nào THẤP HƠN?'}
+          </p>
 
-            <div className="grid w-full max-w-3xl flex-1 grid-cols-2 gap-5">
-              {(['left', 'right'] as const).map((side) => {
-                const isBig =
-                  (side === 'left' && question.leftSize === 'big') ||
-                  (side === 'right' && question.leftSize === 'small');
-                return (
-                  <motion.button
-                    key={side}
-                    type="button"
-                    whileTap={{ scale: 0.95 }}
-                    animate={
-                      shakeKey === side ? { x: [0, -10, 10, -8, 8, 0] } : { x: 0 }
-                    }
-                    onClick={() =>
-                      side === question.correctSide
-                        ? handleCorrect()
-                        : handleWrong(side)
-                    }
-                    className="flex items-center justify-center rounded-[2rem] border-4 border-white bg-white/90 p-6 shadow-xl hover:border-amber-300"
+          <div className="grid min-h-0 w-full flex-1 grid-cols-2 gap-4">
+            {(['left', 'right'] as const).map((side) => {
+              const isTall =
+                (side === 'left' && question.leftTall) ||
+                (side === 'right' && !question.leftTall);
+              return (
+                <motion.button
+                  key={side}
+                  type="button"
+                  whileTap={{ scale: 0.95 }}
+                  animate={
+                    shakeKey === side ? { x: [0, -10, 10, -8, 8, 0] } : { x: 0 }
+                  }
+                  onClick={() =>
+                    side === question.correctSide
+                      ? handleCorrect()
+                      : handleWrong(side)
+                  }
+                  className="flex min-h-0 flex-col items-center justify-end rounded-3xl border-4 border-white bg-white/90 px-4 pt-3 pb-2 shadow-lg hover:border-amber-300"
+                >
+                  <div
+                    className={`flex w-20 flex-col items-center justify-end rounded-t-2xl border-2 border-sky-200 bg-sky-50/80 p-1.5 transition md:w-28 ${
+                      isTall ? 'h-[min(40dvh,185px)]' : 'h-[min(17dvh,78px)]'
+                    }`}
                   >
                     <img
                       src={itemAsset.imagePath}
                       alt={itemAsset.word}
-                      className={`object-contain ${
-                        isBig ? 'h-36 w-36 sm:h-44 sm:w-44' : 'h-16 w-16 sm:h-20 sm:w-20'
-                      }`}
+                      className="h-full w-full object-contain"
                     />
-                  </motion.button>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-amber-300" />
+                </motion.button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* COMPARE LENGTH (Level 2: Dài / Ngắn) */}
+      {question.kind === 'compare-length' && (
+        <div className="flex min-h-0 w-full max-w-3xl flex-1 flex-col items-center justify-between gap-2">
+          <p className="shrink-0 text-base font-extrabold text-amber-900 md:text-2xl">
+            {question.askMode === 'long'
+              ? 'Đồ vật nào DÀI HƠN?'
+              : 'Đồ vật nào NGẮN HƠN?'}
+          </p>
+
+          <div className="grid min-h-0 w-full flex-1 grid-rows-2 gap-3">
+            {(['left', 'right'] as const).map((side) => {
+              const isLong =
+                (side === 'left' && question.leftLong) ||
+                (side === 'right' && !question.leftLong);
+              return (
+                <motion.button
+                  key={side}
+                  type="button"
+                  whileTap={{ scale: 0.96 }}
+                  animate={
+                    shakeKey === side ? { x: [0, -10, 10, -8, 8, 0] } : { x: 0 }
+                  }
+                  onClick={() =>
+                    side === question.correctSide
+                      ? handleCorrect()
+                      : handleWrong(side)
+                  }
+                  className="flex min-h-0 items-center justify-start rounded-3xl border-4 border-white bg-white/90 px-4 py-2 shadow-lg hover:border-amber-300 md:px-6"
+                >
+                  <div
+                    className={`flex h-14 items-center justify-between rounded-2xl border-2 border-amber-300 bg-amber-100/90 px-3 shadow-xs md:h-20 ${
+                      isLong ? 'w-[86%]' : 'w-[38%]'
+                    }`}
+                  >
+                    <img
+                      src={itemAsset.imagePath}
+                      alt={itemAsset.word}
+                      className="h-10 w-10 object-contain md:h-14 md:w-14"
+                    />
+                    <div className="mx-2 h-2 flex-1 rounded-full bg-amber-400/70" />
+                    <span className="text-xs font-extrabold text-amber-900 md:text-base">
+                      {isLong ? '═══' : '═'}
+                    </span>
+                  </div>
+                </motion.button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* MISSING NUMBER TRAIN (Level 2 & Level 3) */}
+      {question.kind === 'train' && (
+        <div className="flex min-h-0 w-full max-w-4xl flex-1 flex-col items-center justify-between gap-2">
+          <p className="shrink-0 text-center text-sm font-extrabold text-amber-900 md:text-xl">
+            Toa tàu nào bị thiếu số rồi? Bé hãy chọn số điền vào nhé!
+          </p>
+
+          <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-white bg-sky-50/90 px-3 py-2 shadow-md">
+            <motion.div
+              animate={trainFilled ? { x: [0, 36, 0] } : { x: 0 }}
+              transition={{ duration: 0.9, ease: 'easeInOut' }}
+              className="flex items-end justify-center gap-1.5 md:gap-3"
+            >
+              {/* Locomotive head */}
+              <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl border-4 border-rose-400 bg-rose-500 text-white shadow-md md:h-24 md:w-24">
+                <img
+                  src="/assets/items/tau-hoa.png"
+                  alt="Đầu tàu"
+                  className="h-11 w-11 object-contain md:h-16 md:w-16"
+                />
+              </div>
+
+              {question.sequence.map((num, idx) => {
+                const isMissing = idx === question.missingIndex;
+                const displayValue = isMissing
+                  ? trainFilled
+                    ? String(question.answer)
+                    : '?'
+                  : String(num);
+                return (
+                  <div
+                    key={idx}
+                    className={`relative flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-4 text-3xl font-extrabold shadow-md md:h-24 md:w-24 md:text-4xl ${
+                      isMissing && !trainFilled
+                        ? 'animate-pulse border-dashed border-amber-500 bg-amber-100 text-amber-700'
+                        : isMissing && trainFilled
+                          ? 'border-emerald-500 bg-emerald-400 text-white'
+                          : 'border-sky-300 bg-white text-sky-900'
+                    }`}
+                  >
+                    {displayValue}
+                    <span className="absolute -bottom-2 left-2 h-3 w-3 rounded-full bg-slate-700 md:h-4 md:w-4" />
+                    <span className="absolute right-2 -bottom-2 h-3 w-3 rounded-full bg-slate-700 md:h-4 md:w-4" />
+                  </div>
                 );
               })}
-            </div>
-          </>
-        )}
+            </motion.div>
+            <div className="mt-3 h-1.5 w-[90%] rounded-full bg-slate-300" />
+          </div>
 
-        {/* VISUAL ADDITION & SUBTRACTION WITHIN 5 (Level 3) */}
-        {question.kind === 'visual-op' && (
-          <>
-            <div className="rounded-3xl bg-white/90 px-6 py-2 shadow-xs">
-              <p className="text-2xl font-extrabold text-amber-900 sm:text-3xl">
-                {question.left} {question.op === 'add' ? '+' : '−'} {question.right} = ?
-              </p>
-            </div>
+          <div className="flex h-[min(28dvh,92px)] shrink-0 items-center justify-center gap-4">
+            {question.options.map((opt) => (
+              <motion.button
+                key={opt}
+                type="button"
+                whileTap={{ scale: 0.92 }}
+                animate={
+                  shakeKey === String(opt)
+                    ? { x: [0, -10, 10, -8, 8, 0] }
+                    : { x: 0 }
+                }
+                onClick={() =>
+                  opt === question.answer
+                    ? handleTrainCorrect()
+                    : handleWrong(String(opt))
+                }
+                className="flex h-full aspect-[4/3] items-center justify-center rounded-3xl border-4 border-white bg-amber-400 text-3xl font-extrabold text-amber-950 shadow-lg hover:bg-amber-300 md:text-5xl"
+              >
+                {opt}
+              </motion.button>
+            ))}
+          </div>
+        </div>
+      )}
 
-            <div className="flex w-full max-w-3xl items-center justify-center gap-3 rounded-[2rem] border-4 border-white bg-white/85 p-4 shadow-lg sm:gap-6 sm:p-6">
-              {question.op === 'add' ? (
-                <>
-                  <motion.div
-                    initial={{ x: -30 }}
-                    animate={{ x: 0 }}
-                    transition={{ duration: 0.7, ease: 'easeOut' }}
-                    className="flex flex-wrap justify-center gap-2"
-                  >
-                    {Array.from({ length: question.left }).map((_, idx) => {
-                      const order = tappedIndices.indexOf(idx) + 1;
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => handleTapCountable(idx)}
-                          className={`relative h-16 w-16 rounded-2xl border-2 p-1.5 sm:h-20 sm:w-20 ${
-                            order > 0
-                              ? 'border-emerald-400 bg-emerald-50'
-                              : 'border-amber-200 bg-amber-50'
-                          }`}
-                        >
-                          <img
-                            src={itemAsset.imagePath}
-                            alt={itemAsset.word}
-                            className="h-full w-full object-contain"
-                          />
-                          {order > 0 && (
-                            <span className="absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500 text-sm font-extrabold text-white">
-                              {order}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </motion.div>
+      {/* VISUAL ADDITION & SUBTRACTION WITHIN 5 (Level 3) */}
+      {question.kind === 'visual-op' && (
+        <div className="flex min-h-0 w-full max-w-3xl flex-1 flex-col items-center justify-between gap-2">
+          <div className="shrink-0 rounded-2xl bg-white/90 px-5 py-1 shadow-xs">
+            <p className="text-xl font-extrabold text-amber-900 md:text-3xl">
+              {question.left} {question.op === 'add' ? '+' : '−'} {question.right} = ?
+            </p>
+          </div>
 
-                  <span className="text-3xl font-extrabold text-amber-600">+</span>
-
-                  <motion.div
-                    initial={{ x: 30 }}
-                    animate={{ x: 0 }}
-                    transition={{ duration: 0.7, ease: 'easeOut' }}
-                    className="flex flex-wrap justify-center gap-2"
-                  >
-                    {Array.from({ length: question.right }).map((_, i) => {
-                      const idx = question.left + i;
-                      const order = tappedIndices.indexOf(idx) + 1;
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => handleTapCountable(idx)}
-                          className={`relative h-16 w-16 rounded-2xl border-2 p-1.5 sm:h-20 sm:w-20 ${
-                            order > 0
-                              ? 'border-emerald-400 bg-emerald-50'
-                              : 'border-sky-200 bg-sky-50'
-                          }`}
-                        >
-                          <img
-                            src={itemAsset.imagePath}
-                            alt={itemAsset.word}
-                            className="h-full w-full object-contain"
-                          />
-                          {order > 0 && (
-                            <span className="absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500 text-sm font-extrabold text-white">
-                              {order}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </motion.div>
-                </>
-              ) : (
-                <div className="flex flex-wrap justify-center gap-3">
+          <div className="flex min-h-0 w-full flex-1 items-center justify-center gap-2 rounded-3xl border-4 border-white bg-white/85 px-4 py-2 shadow-md md:gap-5">
+            {question.op === 'add' ? (
+              <>
+                <motion.div
+                  initial={{ x: -24 }}
+                  animate={{ x: 0 }}
+                  transition={{ duration: 0.6 }}
+                  className="flex flex-wrap justify-center gap-1.5"
+                >
                   {Array.from({ length: question.left }).map((_, idx) => {
-                    const removed = idx >= question.answer;
                     const order = tappedIndices.indexOf(idx) + 1;
                     return (
-                      <motion.button
+                      <button
                         key={idx}
                         type="button"
-                        disabled={removed}
-                        initial={{ opacity: 1, y: 0 }}
-                        animate={
-                          removed
-                            ? { opacity: 0.25, y: -14, scale: 0.85 }
-                            : { opacity: 1, y: 0, scale: 1 }
-                        }
-                        transition={{ duration: 0.8, delay: removed ? 0.35 : 0 }}
                         onClick={() => handleTapCountable(idx)}
-                        className={`relative h-16 w-16 rounded-2xl border-2 p-1.5 sm:h-20 sm:w-20 ${
-                          removed
-                            ? 'border-dashed border-slate-300 bg-slate-100'
-                            : order > 0
-                              ? 'border-emerald-400 bg-emerald-50'
-                              : 'border-amber-200 bg-amber-50'
+                        style={countableBoxStyle}
+                        className={`relative rounded-2xl border-2 p-1.5 ${
+                          order > 0
+                            ? 'border-emerald-400 bg-emerald-50'
+                            : 'border-amber-200 bg-amber-50'
                         }`}
                       >
                         <img
@@ -568,43 +859,124 @@ export function MathModule({
                           alt={itemAsset.word}
                           className="h-full w-full object-contain"
                         />
-                        {order > 0 && !removed && (
-                          <span className="absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500 text-sm font-extrabold text-white">
+                        {order > 0 && (
+                          <span className="absolute -top-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-xs font-extrabold text-white">
                             {order}
                           </span>
                         )}
-                      </motion.button>
+                      </button>
                     );
                   })}
-                </div>
-              )}
-            </div>
+                </motion.div>
 
-            <div className="flex items-center justify-center gap-4">
-              {question.options.map((opt) => (
-                <motion.button
-                  key={opt}
-                  type="button"
-                  whileTap={{ scale: 0.92 }}
-                  animate={
-                    shakeKey === String(opt)
-                      ? { x: [0, -10, 10, -8, 8, 0] }
-                      : { x: 0 }
-                  }
-                  onClick={() =>
-                    opt === question.answer
-                      ? handleCorrect()
-                      : handleWrong(String(opt))
-                  }
-                  className="flex h-20 w-24 items-center justify-center rounded-3xl border-4 border-white bg-amber-400 text-4xl font-extrabold text-amber-950 shadow-lg hover:bg-amber-300 sm:h-24 sm:w-28 sm:text-5xl"
+                <span className="text-2xl font-extrabold text-amber-600 md:text-3xl">
+                  +
+                </span>
+
+                <motion.div
+                  initial={{ x: 24 }}
+                  animate={{ x: 0 }}
+                  transition={{ duration: 0.6 }}
+                  className="flex flex-wrap justify-center gap-1.5"
                 >
-                  {opt}
-                </motion.button>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
-    </motion.div>
+                  {Array.from({ length: question.right }).map((_, i) => {
+                    const idx = question.left + i;
+                    const order = tappedIndices.indexOf(idx) + 1;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => handleTapCountable(idx)}
+                        style={countableBoxStyle}
+                        className={`relative rounded-2xl border-2 p-1.5 ${
+                          order > 0
+                            ? 'border-emerald-400 bg-emerald-50'
+                            : 'border-sky-200 bg-sky-50'
+                        }`}
+                      >
+                        <img
+                          src={itemAsset.imagePath}
+                          alt={itemAsset.word}
+                          className="h-full w-full object-contain"
+                        />
+                        {order > 0 && (
+                          <span className="absolute -top-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-xs font-extrabold text-white">
+                            {order}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </motion.div>
+              </>
+            ) : (
+              <div className="flex flex-wrap justify-center gap-2">
+                {Array.from({ length: question.left }).map((_, idx) => {
+                  const removed = idx >= question.answer;
+                  const order = tappedIndices.indexOf(idx) + 1;
+                  return (
+                    <motion.button
+                      key={idx}
+                      type="button"
+                      disabled={removed}
+                      initial={{ opacity: 1, y: 0 }}
+                      animate={
+                        removed
+                          ? { opacity: 0.25, y: -10, scale: 0.85 }
+                          : { opacity: 1, y: 0, scale: 1 }
+                      }
+                      transition={{ duration: 0.7, delay: removed ? 0.3 : 0 }}
+                      onClick={() => handleTapCountable(idx)}
+                      style={countableBoxStyle}
+                      className={`relative rounded-2xl border-2 p-1.5 ${
+                        removed
+                          ? 'border-dashed border-slate-300 bg-slate-100'
+                          : order > 0
+                            ? 'border-emerald-400 bg-emerald-50'
+                            : 'border-amber-200 bg-amber-50'
+                      }`}
+                    >
+                      <img
+                        src={itemAsset.imagePath}
+                        alt={itemAsset.word}
+                        className="h-full w-full object-contain"
+                      />
+                      {order > 0 && !removed && (
+                        <span className="absolute -top-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-xs font-extrabold text-white">
+                          {order}
+                        </span>
+                      )}
+                    </motion.button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="flex h-[min(28dvh,92px)] shrink-0 items-center justify-center gap-4">
+            {question.options.map((opt) => (
+              <motion.button
+                key={opt}
+                type="button"
+                whileTap={{ scale: 0.92 }}
+                animate={
+                  shakeKey === String(opt)
+                    ? { x: [0, -10, 10, -8, 8, 0] }
+                    : { x: 0 }
+                }
+                onClick={() =>
+                  opt === question.answer
+                    ? handleCorrect()
+                    : handleWrong(String(opt))
+                }
+                className="flex h-full aspect-[4/3] items-center justify-center rounded-3xl border-4 border-white bg-amber-400 text-3xl font-extrabold text-amber-950 shadow-lg hover:bg-amber-300 md:text-5xl"
+              >
+                {opt}
+              </motion.button>
+            ))}
+          </div>
+        </div>
+      )}
+    </GameShell>
   );
 }

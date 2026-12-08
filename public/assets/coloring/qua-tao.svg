@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <rect width="800" height="600" fill="#ffffff"/>
+  <!-- Stem -->
+  <path d="M392,165 Q395,95 430,75" fill="none" stroke="#111827" stroke-width="12" stroke-linecap="round"/>
+  <!-- Leaf -->
+  <path d="M405,130 Q515,70 535,145 Q475,185 405,155 Z" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Apple Body -->
+  <path d="M400,175 C325,135 200,185 205,325 C210,465 320,535 400,505 C480,535 590,465 595,325 C600,185 475,135 400,175 Z" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Cute Smile -->
+  <circle cx="345" cy="310" r="12" fill="#111827"/>
+  <circle cx="455" cy="310" r="12" fill="#111827"/>
+  <path d="M365,360 Q400,390 435,360" fill="none" stroke="#111827" stroke-width="9" stroke-linecap="round"/>
+</svg>

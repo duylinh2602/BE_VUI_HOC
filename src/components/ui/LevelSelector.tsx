@@ -9,21 +9,21 @@ export interface LevelSelectorProps {
   compact?: boolean;
 }
 
-const LEVELS: ReadonlyArray<{ level: Level; label: string; ageHint: string }> = [
-  { level: 1, label: '1 Sao', ageHint: 'Dễ (3 tuổi)' },
-  { level: 2, label: '2 Sao', ageHint: 'Vừa (4 tuổi)' },
-  { level: 3, label: '3 Sao', ageHint: 'Thử thách (5 tuổi)' },
+const LEVELS: ReadonlyArray<{ level: Level; label: string }> = [
+  { level: 1, label: '1' },
+  { level: 2, label: '2' },
+  { level: 3, label: '3' },
 ];
 
 /**
- * Clear 1-star / 2-star / 3-star level selector for preschool modules.
+ * Single-row 1★ / 2★ / 3★ level selector engineered to stay compact on 20:9 phones.
  */
 export function LevelSelector({ value, onChange, compact = false }: LevelSelectorProps) {
   return (
     <div
       role="group"
       aria-label="Chọn cấp độ"
-      className="flex flex-wrap items-center justify-center gap-2 sm:gap-3"
+      className="flex shrink-0 items-center gap-1 rounded-2xl bg-white/80 p-1 shadow-xs md:gap-1.5"
     >
       {LEVELS.map((item) => {
         const active = value === item.level;
@@ -36,30 +36,23 @@ export function LevelSelector({ value, onChange, compact = false }: LevelSelecto
               audioEngine.playSfx('sfx/click');
               onChange(item.level);
             }}
-            className={`flex items-center gap-2 rounded-2xl border-2 transition-colors ${
-              compact ? 'px-3 py-1.5 text-sm' : 'px-4 py-2.5 text-base'
-            } font-bold shadow-sm ${
+            aria-label={`Cấp độ ${item.level} sao`}
+            className={`flex items-center gap-0.5 rounded-xl font-extrabold whitespace-nowrap transition-colors ${
+              compact
+                ? 'h-7 px-2 text-xs md:h-9 md:px-3 md:text-sm short:h-7 short:px-2 short:text-xs'
+                : 'h-9 px-3 text-sm md:h-10 md:px-4 md:text-base'
+            } ${
               active
-                ? 'border-amber-500 bg-amber-400 text-amber-950'
-                : 'border-white/80 bg-white/90 text-slate-700 hover:bg-amber-50'
+                ? 'bg-amber-400 text-amber-950 shadow-xs'
+                : 'text-slate-700 hover:bg-amber-50'
             }`}
           >
-            <span className="flex items-center gap-0.5">
-              {Array.from({ length: item.level }).map((_, idx) => (
-                <Star
-                  key={idx}
-                  className={`h-4 w-4 sm:h-5 sm:w-5 ${
-                    active ? 'fill-white text-white' : 'fill-amber-400 text-amber-500'
-                  }`}
-                />
-              ))}
-            </span>
             <span>{item.label}</span>
-            {!compact && (
-              <span className="hidden text-xs font-semibold opacity-80 md:inline">
-                • {item.ageHint}
-              </span>
-            )}
+            <Star
+              className={`h-3.5 w-3.5 md:h-4 md:w-4 ${
+                active ? 'fill-white text-white' : 'fill-amber-400 text-amber-500'
+              }`}
+            />
           </motion.button>
         );
       })}

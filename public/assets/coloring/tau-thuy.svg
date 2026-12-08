@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <rect width="800" height="600" fill="#ffffff"/>
+  <!-- Smokestack -->
+  <rect x="355" y="135" width="75" height="95" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Cabin -->
+  <rect x="260" y="230" width="280" height="110" rx="16" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <!-- Portholes -->
+  <circle cx="330" cy="285" r="24" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <circle cx="400" cy="285" r="24" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <circle cx="470" cy="285" r="24" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <!-- Hull -->
+  <polygon points="120,340 680,340 610,480 190,480" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Water Waves -->
+  <path d="M70,515 Q160,485 250,515 Q340,545 430,515 Q520,485 610,515 Q680,540 740,515" fill="none" stroke="#111827" stroke-width="10" stroke-linecap="round"/>
+</svg>

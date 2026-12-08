@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <rect width="800" height="600" fill="#ffffff"/>
+  <!-- Rainbow Bands -->
+  <path d="M160,445 A240,240 0 0,1 640,445 L585,445 A185,185 0 0,0 215,445 Z" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <path d="M215,445 A185,185 0 0,1 585,445 L530,445 A130,130 0 0,0 270,445 Z" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <path d="M270,445 A130,130 0 0,1 530,445 L475,445 A75,75 0 0,0 325,445 Z" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <!-- Sun -->
+  <circle cx="400" cy="140" r="64" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <!-- Clouds -->
+  <path d="M110,480 Q95,435 145,425 Q165,380 220,400 Q265,390 275,435 Q310,450 285,485 Z" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M510,485 Q490,450 525,435 Q535,390 580,400 Q635,380 655,425 Q705,435 690,480 Z" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+</svg>

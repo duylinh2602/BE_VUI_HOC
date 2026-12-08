@@ -93,6 +93,46 @@ ASSET_SPECS: tuple[AssetSpec, ...] = (
     AssetSpec("but-chi", "but-chi.png", "Bút chì", "object", ("Pencil",)),
     AssetSpec("dong-ho", "dong-ho.png", "Đồng hồ", "object", ("Alarm clock",)),
     AssetSpec("cai-o", "cai-o.png", "Cái ô", "object", ("Umbrella", "Umbrella with rain drops")),
+    # 5. Bổ sung Động vật, Hoa quả, Phương tiện & Thời tiết (11)
+    AssetSpec("con-ong", "con-ong.png", "Con ong", "animal", ("Honeybee",)),
+    AssetSpec("con-cuu", "con-cuu.png", "Con cừu", "animal", ("Ewe",)),
+    AssetSpec("con-gau", "con-gau.png", "Con gấu", "animal", ("Bear",)),
+    AssetSpec("banh-mi", "banh-mi.png", "Bánh mì", "food", ("Bread",)),
+    AssetSpec("qua-le", "qua-le.png", "Quả lê", "fruit", ("Pear",)),
+    AssetSpec("xe-may", "xe-may.png", "Xe máy", "vehicle", ("Motor scooter",)),
+    AssetSpec("troi-mua", "troi-mua.png", "Trời mưa", "nature", ("Cloud with rain",)),
+    AssetSpec("bong-tuyet", "bong-tuyet.png", "Bông tuyết", "nature", ("Snowflake",)),
+    AssetSpec("tia-chop", "tia-chop.png", "Tia chớp", "nature", ("High voltage",)),
+    AssetSpec("ngon-nui", "ngon-nui.png", "Ngọn núi", "nature", ("Mountain",)),
+    AssetSpec("song-bien", "song-bien.png", "Sóng biển", "nature", ("Water wave",)),
+    # 6. Đồ dùng trong nhà (10)
+    AssetSpec("cai-ghe", "cai-ghe.png", "Cái ghế", "household", ("Chair",)),
+    AssetSpec("cai-giuong", "cai-giuong.png", "Cái giường", "household", ("Bed",)),
+    AssetSpec("tivi", "tivi.png", "Ti vi", "household", ("Television",)),
+    AssetSpec("ban-chai", "ban-chai.png", "Bàn chải", "household", ("Toothbrush",)),
+    AssetSpec("cai-coc", "cai-coc.png", "Cái cốc", "household", ("Cup with straw",)),
+    AssetSpec("cai-bat", "cai-bat.png", "Cái bát", "household", ("Bowl with spoon",)),
+    AssetSpec("cai-thia", "cai-thia.png", "Cái thìa", "household", ("Spoon",)),
+    AssetSpec("chia-khoa", "chia-khoa.png", "Chìa khóa", "household", ("Key",)),
+    AssetSpec("den-pin", "den-pin.png", "Đèn pin", "household", ("Flashlight",)),
+    AssetSpec("binh-sua", "binh-sua.png", "Bình sữa", "household", ("Baby bottle",)),
+    # 7. Bộ phận cơ thể & Quần áo (9)
+    AssetSpec("doi-mat", "doi-mat.png", "Đôi mắt", "body_cloth", ("Eyes",)),
+    AssetSpec("ban-tay", "ban-tay.png", "Bàn tay", "body_cloth", ("Raised hand",)),
+    AssetSpec("ban-chan", "ban-chan.png", "Bàn chân", "body_cloth", ("Foot",)),
+    AssetSpec("cai-ao", "cai-ao.png", "Cái áo", "body_cloth", ("T-shirt",)),
+    AssetSpec("cai-quan", "cai-quan.png", "Cái quần", "body_cloth", ("Jeans",)),
+    AssetSpec("cai-mu", "cai-mu.png", "Cái mũ", "body_cloth", ("Billed cap",)),
+    AssetSpec("doi-giay", "doi-giay.png", "Đôi giày", "body_cloth", ("Running shoe",)),
+    AssetSpec("kinh-mat", "kinh-mat.png", "Kính mắt", "body_cloth", ("Glasses",)),
+    AssetSpec("doi-tat", "doi-tat.png", "Đôi tất", "body_cloth", ("Socks",)),
+    # 8. Nghề nghiệp gần gũi (6)
+    AssetSpec("bac-si", "bac-si.png", "Bác sĩ", "profession", ("Health worker",)),
+    AssetSpec("co-giao", "co-giao.png", "Cô giáo", "profession", ("Teacher",)),
+    AssetSpec("chu-cong-an", "chu-cong-an.png", "Chú công an", "profession", ("Police officer",)),
+    AssetSpec("linh-cuu-hoa", "linh-cuu-hoa.png", "Lính cứu hỏa", "profession", ("Firefighter",)),
+    AssetSpec("dau-bep", "dau-bep.png", "Đầu bếp", "profession", ("Cook",)),
+    AssetSpec("phi-hanh-gia", "phi-hanh-gia.png", "Phi hành gia", "profession", ("Astronaut",)),
 )
 
 
@@ -246,7 +286,7 @@ def write_asset_manifest(specs: tuple[AssetSpec, ...]) -> int:
         "export interface AssetManifestEntry {\n"
         "  id: string;\n"
         "  word: string;\n"
-        "  category: 'animal' | 'fruit' | 'food' | 'vehicle' | 'nature' | 'object' | 'custom';\n"
+        "  category: 'animal' | 'fruit' | 'food' | 'vehicle' | 'nature' | 'object' | 'household' | 'body_cloth' | 'profession' | 'custom';\n"
         "  imagePath: string;\n"
         "}\n\n"
         "export const ASSET_MANIFEST: Record<string, AssetManifestEntry> = {\n"

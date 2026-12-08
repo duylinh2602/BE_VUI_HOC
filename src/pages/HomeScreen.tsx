@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
-import { Settings, Star } from 'lucide-react';
+import { Gift, Settings, Star } from 'lucide-react';
+import { useEffect } from 'react';
 import { MascotGuide } from '../components/MascotGuide';
 import { audioEngine } from '../core/audioEngine';
 import type { ModuleId, ProgressState } from '../core/types';
@@ -7,53 +8,78 @@ import { LEARNING_MODULES } from '../data/modules';
 
 export interface HomeScreenProps {
   progress: ProgressState;
+  availableGiftBoxes?: number;
   onSelectModule: (moduleId: ModuleId) => void;
   onOpenStickerBox: () => void;
   onOpenParentGate: () => void;
 }
 
 /**
- * Landscape tablet home hub for "Bé Vui Học" (800x480 to 2560x1600, zero scrollbars).
+ * Single-viewport landscape home hub for "Bé Vui Học" (4x2 grid for 8 learning corners).
  */
 export function HomeScreen({
   progress,
+  availableGiftBoxes = 0,
   onSelectModule,
   onOpenStickerBox,
   onOpenParentGate,
 }: HomeScreenProps) {
+  useEffect(() => {
+    return audioEngine.scheduleAutoNarrate('instructions/home_welcome', 200);
+  }, []);
+
   return (
     <motion.main
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-cover bg-center p-3 sm:p-5 lg:p-6"
+      className="relative flex h-[100dvh] w-full flex-col justify-between overflow-hidden bg-cover bg-center p-2.5 pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] pt-[max(0.625rem,env(safe-area-inset-top))] pb-[max(0.625rem,env(safe-area-inset-bottom))] md:p-5"
       style={{ backgroundImage: "url('/assets/bg-home.png')" }}
     >
-      {/* Subtle contrast overlay over background artwork */}
       <div className="pointer-events-none absolute inset-0 bg-amber-50/35" />
 
       {/* Top Navigation Bar */}
-      <header className="relative z-10 flex shrink-0 items-center justify-between gap-3">
-        {/* Top-left: Interactive Bear Mascot */}
-        <MascotGuide message="Bé Vui Học" voiceKey="prompts/chao_be" size="sm" />
+      <header className="relative z-10 flex h-12 shrink-0 items-center justify-between gap-2 md:h-16 short:h-12">
+        <MascotGuide
+          message="Bé Vui Học"
+          voiceKey="instructions/home_welcome"
+          size="sm"
+        />
 
-        {/* Top-right: Star Counter (opens Sticker Box) + Parent Settings */}
-        <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-2">
           <motion.button
             type="button"
             whileTap={{ scale: 0.93 }}
-            whileHover={{ scale: 1.03 }}
+            animate={
+              availableGiftBoxes > 0
+                ? { scale: [1, 1.06, 1], rotate: [0, -3, 3, 0] }
+                : undefined
+            }
+            transition={
+              availableGiftBoxes > 0
+                ? { duration: 1.4, repeat: Infinity, ease: 'easeInOut' }
+                : undefined
+            }
             onClick={() => {
               audioEngine.playSfx('sfx/pop');
               onOpenStickerBox();
             }}
-            aria-label="Mở Hộp Quà Nhãn Dán"
-            className="flex items-center gap-2 rounded-3xl border-2 border-white bg-amber-400 px-3.5 py-2 text-amber-950 shadow-lg sm:px-5 sm:py-2.5"
+            aria-label="Mở Hộp Quà & Bảng Sticker"
+            className="relative flex h-10 items-center gap-1.5 rounded-2xl border-2 border-white bg-gradient-to-r from-amber-400 to-orange-400 px-3 text-amber-950 shadow-md md:h-12 md:rounded-3xl md:px-4 short:h-10"
           >
-            <Star className="h-6 w-6 fill-white text-white sm:h-7 sm:w-7" />
-            <span className="text-lg font-extrabold sm:text-2xl">
+            <Gift className="h-5 w-5 text-white md:h-6 md:w-6" />
+            <span className="hidden text-xs font-extrabold text-white sm:inline md:text-sm short:hidden">
+              Sticker
+            </span>
+            <span className="flex items-center gap-0.5 rounded-xl bg-white/90 px-2 py-0.5 text-sm font-extrabold text-amber-800 md:text-base">
+              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500 md:h-4 md:w-4" />
               {progress.totalStars}
             </span>
+            {availableGiftBoxes > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-rose-500 px-1 text-[10px] font-extrabold text-white shadow-sm">
+                +{availableGiftBoxes}
+              </span>
+            )}
           </motion.button>
 
           <motion.button
@@ -64,20 +90,20 @@ export function HomeScreen({
               onOpenParentGate();
             }}
             aria-label="Cài đặt Phụ huynh"
-            className="flex items-center gap-2 rounded-3xl border-2 border-white/90 bg-white/90 px-3.5 py-2 text-slate-700 shadow-lg backdrop-blur-xs hover:bg-white sm:px-4 sm:py-2.5"
+            className="flex h-10 items-center gap-1.5 rounded-2xl border-2 border-white/90 bg-white/90 px-3 text-slate-700 shadow-md backdrop-blur-xs hover:bg-white md:h-12 md:rounded-3xl md:px-4 short:h-10"
           >
-            <Settings className="h-6 w-6 sm:h-7 sm:w-7" />
-            <span className="hidden text-sm font-extrabold md:inline">
+            <Settings className="h-5 w-5 md:h-6 md:w-6" />
+            <span className="hidden text-sm font-extrabold md:inline short:hidden">
               Phụ huynh
             </span>
           </motion.button>
         </div>
       </header>
 
-      {/* Center: 6 Large Pastel Learning Cards (3x2 landscape grid) */}
+      {/* Center: 8 Large Pastel Learning Cards (4x2 grid strictly fitting remaining height) */}
       <section
         aria-label="Danh sách trò chơi học tập"
-        className="relative z-10 mt-2.5 grid min-h-0 flex-1 grid-cols-3 grid-rows-2 gap-2.5 sm:mt-4 sm:gap-4 lg:gap-6"
+        className="relative z-10 mt-2 grid min-h-0 flex-1 grid-cols-4 grid-rows-2 gap-2 md:mt-3 md:gap-4"
       >
         {LEARNING_MODULES.map((mod, index) => {
           const modStats = progress.modules[mod.id];
@@ -86,41 +112,34 @@ export function HomeScreen({
             <motion.button
               key={mod.id}
               type="button"
-              initial={{ opacity: 0, y: 12 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.04, duration: 0.25 }}
-              whileHover={{ scale: 1.02 }}
+              transition={{ delay: index * 0.03, duration: 0.2 }}
               whileTap={{ scale: 0.95 }}
               onClick={() => {
                 audioEngine.playSfx('sfx/pop');
                 onSelectModule(mod.id);
               }}
-              className={`group relative flex min-h-0 flex-col items-center justify-center rounded-3xl border-4 ${mod.borderClass} ${mod.cardBgClass} p-2 text-center shadow-lg transition-shadow hover:shadow-xl sm:rounded-[2rem] sm:p-4`}
+              className={`group relative flex min-h-0 flex-col items-center justify-center rounded-3xl border-4 ${mod.borderClass} ${mod.cardBgClass} p-1.5 text-center shadow-md transition-shadow hover:shadow-xl md:rounded-[2rem] md:p-4`}
             >
-              {/* Module star count badge */}
-              <div className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-xs font-extrabold text-amber-700 shadow-2xs sm:top-3 sm:right-3 sm:px-2.5 sm:py-1 sm:text-sm">
-                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500 sm:h-4 sm:w-4" />
+              <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-full bg-white/90 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-700 shadow-2xs md:top-3 md:right-3 md:px-2 md:text-sm">
+                <Star className="h-3 w-3 fill-amber-400 text-amber-500 md:h-4 md:w-4" />
                 <span>{modStats.starsEarned}</span>
               </div>
 
-              {/* 3D Illustration */}
               <div className="flex min-h-0 flex-1 items-center justify-center">
                 <img
                   src={mod.previewImage}
                   alt={mod.title}
-                  className="h-12 w-12 object-contain drop-shadow-sm transition-transform group-hover:scale-105 sm:h-20 sm:w-20 lg:h-24 lg:w-24"
+                  className="h-[min(16dvh,80px)] w-auto object-contain drop-shadow-sm transition-transform group-hover:scale-105"
                 />
               </div>
 
-              {/* Vietnamese Title */}
               <h2
-                className={`mt-1 w-full truncate px-1 text-sm leading-tight font-extrabold sm:mt-2 sm:text-xl lg:text-2xl ${mod.textColorClass}`}
+                className={`mt-1 line-clamp-2 w-full shrink-0 px-0.5 text-[11px] leading-tight font-extrabold sm:text-[13px] md:text-lg ${mod.textColorClass}`}
               >
                 {mod.title}
               </h2>
-              <p className="hidden truncate px-2 text-xs font-bold opacity-75 lg:mt-0.5 lg:block">
-                Cấp {modStats.currentLevel} ★
-              </p>
             </motion.button>
           );
         })}

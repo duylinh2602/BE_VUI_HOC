@@ -1,6 +1,6 @@
 import type { SongItem } from '../core/types';
 
-/** 6 familiar children's songs mapped to Xylophone keys 0 (Đồ) .. 7 (Đố). */
+/** 10 familiar children's songs mapped to Xylophone keys 0 (Đồ) .. 7 (Đố). */
 export const SONGS: ReadonlyArray<SongItem> = [
   {
     id: 'mot-con-vit',
@@ -49,5 +49,37 @@ export const SONGS: ReadonlyArray<SongItem> = [
     audioKey: 'prompts/chao_be',
     coverImagePath: '/assets/items/bong-hoa.png',
     notes: [2, 4, 5, 4, 2, 1, 0, 2, 4, 5, 4, 2, 1, 0],
+  },
+  {
+    id: 'hai-con-than-lan',
+    title: 'Hai con thằn lằn con',
+    durationSeconds: 15,
+    audioKey: 'numbers/2',
+    coverImagePath: '/assets/items/con-ech.png',
+    notes: [4, 4, 2, 0, 4, 4, 2, 0, 1, 2, 4, 2, 1, 0],
+  },
+  {
+    id: 'rua-mat-nhu-meo',
+    title: 'Rửa mặt như mèo',
+    durationSeconds: 14,
+    audioKey: 'items/con-meo',
+    coverImagePath: '/assets/items/con-meo.png',
+    notes: [2, 2, 4, 4, 5, 5, 4, 2, 1, 2, 4, 2, 1, 0],
+  },
+  {
+    id: 'con-co-be-be',
+    title: 'Con cò bé bé',
+    durationSeconds: 16,
+    audioKey: 'items/con-chim',
+    coverImagePath: '/assets/items/con-chim.png',
+    notes: [4, 2, 4, 5, 4, 2, 1, 0, 1, 2, 4, 2, 1, 0],
+  },
+  {
+    id: 'bau-troi-xanh',
+    title: 'Bầu trời xanh',
+    durationSeconds: 16,
+    audioKey: 'items/dam-may',
+    coverImagePath: '/assets/items/cau-vong.png',
+    notes: [0, 2, 4, 5, 4, 2, 4, 5, 7, 5, 4, 2, 1, 0],
   },
 ];

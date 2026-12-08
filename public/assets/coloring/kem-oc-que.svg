@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <rect width="800" height="600" fill="#ffffff"/>
+  <!-- Cherry -->
+  <circle cx="400" cy="82" r="28" fill="#ffffff" stroke="#111827" stroke-width="9"/>
+  <!-- Top Scoop -->
+  <circle cx="400" cy="175" r="78" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <!-- Bottom Scoops -->
+  <circle cx="330" cy="270" r="78" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <circle cx="470" cy="270" r="78" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <!-- Cone -->
+  <polygon points="275,320 525,320 400,545" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <line x1="315" y1="385" x2="485" y2="385" stroke="#111827" stroke-width="8"/>
+  <line x1="350" y1="450" x2="450" y2="450" stroke="#111827" stroke-width="8"/>
+</svg>

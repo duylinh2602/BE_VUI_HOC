@@ -1,6 +1,6 @@
 import type { ColoringTemplate } from '../core/types';
 
-/** Coloring templates dataset (khung-long.png + 7 closed-region SVG templates). */
+/** Coloring templates dataset (khung-long.png + 15 closed-region SVG templates). */
 export const COLORING_TEMPLATES: ReadonlyArray<ColoringTemplate> = [
   {
     id: 'khung-long',
@@ -57,5 +57,61 @@ export const COLORING_TEMPLATES: ReadonlyArray<ColoringTemplate> = [
     level: 2,
     svgPath: '/assets/coloring/chu-gau.svg',
     thumbnailPath: '/assets/coloring/chu-gau.svg',
+  },
+  {
+    id: 'tau-thuy',
+    title: 'Tàu thủy',
+    level: 2,
+    svgPath: '/assets/coloring/tau-thuy.svg',
+    thumbnailPath: '/assets/coloring/tau-thuy.svg',
+  },
+  {
+    id: 'may-bay',
+    title: 'Máy bay',
+    level: 2,
+    svgPath: '/assets/coloring/may-bay.svg',
+    thumbnailPath: '/assets/coloring/may-bay.svg',
+  },
+  {
+    id: 'chu-meo',
+    title: 'Chú mèo',
+    level: 1,
+    svgPath: '/assets/coloring/chu-meo.svg',
+    thumbnailPath: '/assets/coloring/chu-meo.svg',
+  },
+  {
+    id: 'chu-voi',
+    title: 'Chú voi',
+    level: 2,
+    svgPath: '/assets/coloring/chu-voi.svg',
+    thumbnailPath: '/assets/coloring/chu-voi.svg',
+  },
+  {
+    id: 'qua-tao',
+    title: 'Quả táo',
+    level: 1,
+    svgPath: '/assets/coloring/qua-tao.svg',
+    thumbnailPath: '/assets/coloring/qua-tao.svg',
+  },
+  {
+    id: 'kem-oc-que',
+    title: 'Kem ốc quế',
+    level: 1,
+    svgPath: '/assets/coloring/kem-oc-que.svg',
+    thumbnailPath: '/assets/coloring/kem-oc-que.svg',
+  },
+  {
+    id: 'mat-troi-cau-vong',
+    title: 'Cầu vồng',
+    level: 3,
+    svgPath: '/assets/coloring/mat-troi-cau-vong.svg',
+    thumbnailPath: '/assets/coloring/mat-troi-cau-vong.svg',
+  },
+  {
+    id: 'banh-sinh-nhat',
+    title: 'Bánh sinh nhật',
+    level: 3,
+    svgPath: '/assets/coloring/banh-sinh-nhat.svg',
+    thumbnailPath: '/assets/coloring/banh-sinh-nhat.svg',
   },
 ];

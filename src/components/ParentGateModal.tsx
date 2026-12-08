@@ -106,13 +106,13 @@ function ParentGateDialog({ onClose, onUnlocked, subtitle }: ParentGateDialogPro
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/75 p-2 backdrop-blur-xs md:p-4"
     >
       <motion.div
         initial={{ scale: 0.92, y: 12 }}
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.92, opacity: 0 }}
-        className="w-full max-w-2xl overflow-hidden rounded-[2rem] border-4 border-slate-200 bg-white shadow-2xl"
+        className="flex max-h-[94dvh] w-full max-w-2xl flex-col overflow-y-auto rounded-[2rem] border-4 border-slate-200 bg-white shadow-2xl"
       >
         <header className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-6 py-4">
           <div className="flex items-center gap-3">

@@ -163,10 +163,51 @@ class XylophoneSynth {
         playSweep(0, 240, 540, 0.16, 'sine');
         playSweep(0.19, 280, 620, 0.18, 'sine');
         break;
+      case 'con-lon':
+        playSweep(0, 175, 240, 0.14, 'triangle');
+        playSweep(0.16, 185, 255, 0.15, 'triangle');
+        break;
+      case 'con-voi':
+        playSweep(0, 260, 580, 0.24, 'triangle');
+        playSweep(0.24, 580, 420, 0.24, 'sine');
+        break;
       default: // con-bo-sua
         playSweep(0, 196, 165, 0.42, 'triangle');
         break;
     }
+  }
+
+  /**
+   * Plays a cheerful two-tone toy train whistle ("Tu... tu...").
+   */
+  public playTrainWhistle(volume = 0.8): void {
+    const audio = this.ensureContext();
+    if (!audio) return;
+
+    const { ctx, destination } = audio;
+    const now = ctx.currentTime;
+    const safeVol = Math.max(0.05, Math.min(1, volume));
+
+    const playChord = (startOffset: number, dur: number) => {
+      const t0 = now + startOffset;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.24 * safeVol, t0 + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      g.connect(destination);
+
+      [523.25, 659.25].forEach((freq) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t0);
+        osc.connect(g);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.02);
+      });
+    };
+
+    playChord(0, 0.22);
+    playChord(0.26, 0.38);
   }
 }
 

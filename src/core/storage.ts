@@ -14,6 +14,7 @@ const KEYS = {
   PROGRESS: 'bvh:progress',
   ARTWORKS: 'bvh:artworks',
   AUDIO_SETTINGS: 'bvh:audio-settings',
+  STICKER_BOOK: 'bvh:stickers',
 } as const;
 
 export function getTodayIsoDate(): string {
@@ -64,6 +65,8 @@ export function createDefaultProgress(profileId = 'default-child'): ProgressStat
       logic: createDefaultModuleProgress(),
       coloring: createDefaultModuleProgress(),
       music: createDefaultModuleProgress(),
+      lifeskills: createDefaultModuleProgress(),
+      stories: createDefaultModuleProgress(),
     },
   };
 }
@@ -95,10 +98,17 @@ export async function loadProgressState(profileId = 'default-child'): Promise<Pr
     return initial;
   }
 
+  const baseModules = createDefaultProgress(profileId).modules;
+  const mergedModules = {
+    ...baseModules,
+    ...stored.modules,
+  };
+
   const today = getTodayIsoDate();
   if (stored.lastSessionDate !== today) {
     const rolled: ProgressState = {
       ...stored,
+      modules: mergedModules,
       dailyMinutesUsed: 0,
       lastSessionDate: today,
       streakDays: stored.streakDays + 1,
@@ -107,7 +117,11 @@ export async function loadProgressState(profileId = 'default-child'): Promise<Pr
     return rolled;
   }
 
-  return stored;
+  const hydrated: ProgressState = {
+    ...stored,
+    modules: mergedModules,
+  };
+  return hydrated;
 }
 
 export async function saveProgressState(progress: ProgressState): Promise<void> {
@@ -159,14 +173,77 @@ export async function saveArtwork(artwork: ArtworkRecord): Promise<void> {
   await set(KEYS.ARTWORKS, next);
 }
 
+export interface PlacedSticker {
+  uid: string;
+  stickerId: string;
+  xPct: number;
+  yPct: number;
+}
+
+export interface StickerBookState {
+  openedBoxes: number;
+  unlockedStickerIds: string[];
+  placedStickers: PlacedSticker[];
+}
+
+export function createDefaultStickerBookState(): StickerBookState {
+  return {
+    openedBoxes: 0,
+    unlockedStickerIds: [],
+    placedStickers: [],
+  };
+}
+
+export async function loadStickerBookState(): Promise<StickerBookState> {
+  const stored = await get<StickerBookState>(KEYS.STICKER_BOOK);
+  if (stored) {
+    return {
+      openedBoxes: stored.openedBoxes ?? 0,
+      unlockedStickerIds: stored.unlockedStickerIds ?? [],
+      placedStickers: stored.placedStickers ?? [],
+    };
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(KEYS.STICKER_BOOK);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<StickerBookState>;
+        return {
+          openedBoxes: parsed.openedBoxes ?? 0,
+          unlockedStickerIds: parsed.unlockedStickerIds ?? [],
+          placedStickers: parsed.placedStickers ?? [],
+        };
+      }
+    } catch {
+      // ignore invalid storage payload
+    }
+  }
+  return createDefaultStickerBookState();
+}
+
+export async function saveStickerBookState(state: StickerBookState): Promise<void> {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(KEYS.STICKER_BOOK, JSON.stringify(state));
+    } catch {
+      // ignore quota errors
+    }
+  }
+  await set(KEYS.STICKER_BOOK, state);
+}
+
 export async function clearAllOfflineData(): Promise<{
   profile: ChildProfile;
   progress: ProgressState;
 }> {
+  if (typeof window !== 'undefined') {
+    window.localStorage.removeItem(KEYS.STICKER_BOOK);
+  }
   await Promise.all([
     del(KEYS.PROFILE),
     del(KEYS.PROGRESS),
     del(KEYS.ARTWORKS),
+    del(KEYS.STICKER_BOOK),
   ]);
   const profile = createDefaultProfile();
   const progress = createDefaultProgress(profile.id);

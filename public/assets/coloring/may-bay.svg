@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <rect width="800" height="600" fill="#ffffff"/>
+  <!-- Top Wing -->
+  <polygon points="340,245 470,95 535,95 455,245" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Bottom Wing -->
+  <polygon points="340,345 470,495 535,495 455,345" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Tail Fin -->
+  <polygon points="135,260 95,165 180,165 225,260" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Fuselage -->
+  <path d="M135,260 L565,245 Q705,295 565,345 L135,330 Z" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Cockpit & Windows -->
+  <path d="M555,258 L625,295 L555,320 Z" fill="#ffffff" stroke="#111827" stroke-width="8" stroke-linejoin="round"/>
+  <circle cx="290" cy="295" r="22" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <circle cx="375" cy="295" r="22" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <circle cx="460" cy="295" r="22" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+</svg>

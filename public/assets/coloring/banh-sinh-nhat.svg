@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <rect width="800" height="600" fill="#ffffff"/>
+  <!-- Candle Flames -->
+  <path d="M310,85 Q325,115 310,130 Q295,115 310,85 Z" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <path d="M400,70 Q415,100 400,115 Q385,100 400,70 Z" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <path d="M490,85 Q505,115 490,130 Q475,115 490,85 Z" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <!-- Candles -->
+  <rect x="295" y="135" width="30" height="80" rx="6" fill="#ffffff" stroke="#111827" stroke-width="9"/>
+  <rect x="385" y="120" width="30" height="95" rx="6" fill="#ffffff" stroke="#111827" stroke-width="9"/>
+  <rect x="475" y="135" width="30" height="80" rx="6" fill="#ffffff" stroke="#111827" stroke-width="9"/>
+  <!-- Top Cake Tier -->
+  <rect x="235" y="215" width="330" height="125" rx="22" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <path d="M235,260 Q290,295 345,260 Q400,295 455,260 Q510,295 565,260" fill="none" stroke="#111827" stroke-width="8"/>
+  <!-- Bottom Cake Tier -->
+  <rect x="165" y="340" width="470" height="165" rx="26" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <path d="M165,395 Q240,435 320,395 Q400,435 480,395 Q560,435 635,395" fill="none" stroke="#111827" stroke-width="8"/>
+  <!-- Plate -->
+  <line x1="115" y1="515" x2="685" y2="515" stroke="#111827" stroke-width="12" stroke-linecap="round"/>
+</svg>

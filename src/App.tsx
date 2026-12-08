@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ParentGateModal } from './components/ParentGateModal';
 import { SleepLockOverlay } from './components/SleepLockOverlay';
 import { StarRewardOverlay } from './components/StarRewardOverlay';
-import { StickerBoxModal } from './components/StickerBoxModal';
 import { audioEngine } from './core/audioEngine';
 import {
   createParentalTimerState,
@@ -18,14 +17,18 @@ import {
   clearAllOfflineData,
   createDefaultProfile,
   createDefaultProgress,
+  createDefaultStickerBookState,
   DEFAULT_AUDIO_SETTINGS,
   getTodayIsoDate,
   loadAudioSettings,
   loadChildProfile,
   loadProgressState,
+  loadStickerBookState,
   saveAudioSettings,
   saveChildProfile,
   saveProgressState,
+  saveStickerBookState,
+  type StickerBookState,
 } from './core/storage';
 import type {
   AudioSettings,
@@ -37,12 +40,16 @@ import type {
 } from './core/types';
 import { AlphabetModule } from './modules/alphabet/AlphabetModule';
 import { ColoringModule } from './modules/coloring/ColoringModule';
+import { LifeSkillsModule } from './modules/lifeskills/LifeSkillsModule';
 import { LogicModule } from './modules/logic/LogicModule';
 import { MathModule } from './modules/math/MathModule';
 import { MemoryModule } from './modules/memory/MemoryModule';
 import { MusicModule } from './modules/music/MusicModule';
 import { xylophoneSynth } from './modules/music/xylophoneSynth';
+import { STARS_PER_GIFT_BOX } from './data/stickers';
 import { ParentDashboard } from './modules/parents/ParentDashboard';
+import { StickerBook } from './modules/rewards/StickerBook';
+import { StoriesModule } from './modules/stories/StoriesModule';
 import { AudioTestPage } from './pages/AudioTestPage';
 import { HomeScreen } from './pages/HomeScreen';
 
@@ -68,6 +75,9 @@ export function App() {
     createParentalTimerState(20, 0),
   );
 
+  const [stickerBookState, setStickerBookState] = useState<StickerBookState>(
+    createDefaultStickerBookState,
+  );
   const [stickerBoxOpen, setStickerBoxOpen] = useState(false);
   const [gatePurpose, setGatePurpose] = useState<GatePurpose | null>(null);
   const [rewardState, setRewardState] = useState<{
@@ -89,11 +99,13 @@ export function App() {
 
     let cancelled = false;
     void (async () => {
-      const [loadedProfile, loadedProgress, loadedAudio] = await Promise.all([
-        loadChildProfile(),
-        loadProgressState(),
-        loadAudioSettings(),
-      ]);
+      const [loadedProfile, loadedProgress, loadedAudio, loadedStickers] =
+        await Promise.all([
+          loadChildProfile(),
+          loadProgressState(),
+          loadAudioSettings(),
+          loadStickerBookState(),
+        ]);
 
       if (cancelled) {
         return;
@@ -102,6 +114,7 @@ export function App() {
       setProfile(loadedProfile);
       setProgress(loadedProgress);
       setAudioSettings(loadedAudio);
+      setStickerBookState(loadedStickers);
       audioEngine.setVoiceVolume(loadedAudio.voiceVolume);
       audioEngine.setSfxVolume(loadedAudio.sfxVolume);
 
@@ -253,8 +266,20 @@ export function App() {
     const reset = await clearAllOfflineData();
     setProfile(reset.profile);
     setProgress(reset.progress);
+    setStickerBookState(createDefaultStickerBookState());
     setTimerState(createParentalTimerState(reset.profile.dailyLimitMinutes, 0));
   };
+
+  const handleUpdateStickerBook = (next: StickerBookState) => {
+    setStickerBookState(next);
+    void saveStickerBookState(next);
+  };
+
+  const availableGiftBoxes = Math.max(
+    0,
+    Math.floor(progress.totalStars / STARS_PER_GIFT_BOX) -
+      stickerBookState.openedBoxes,
+  );
 
   const handleGateUnlocked = () => {
     const purpose = gatePurpose;
@@ -274,6 +299,7 @@ export function App() {
           <HomeScreen
             key="home"
             progress={progress}
+            availableGiftBoxes={availableGiftBoxes}
             onSelectModule={(moduleId) => setRoute({ kind: 'module', moduleId })}
             onOpenStickerBox={() => setStickerBoxOpen(true)}
             onOpenParentGate={() => setGatePurpose('open-parents')}
@@ -342,6 +368,24 @@ export function App() {
           />
         )}
 
+        {route.kind === 'module' && route.moduleId === 'lifeskills' && (
+          <LifeSkillsModule
+            key="module-lifeskills"
+            totalStars={progress.totalStars}
+            onEarnStar={(stars = 1) => handleEarnStar('lifeskills', stars)}
+            onBackHome={() => setRoute({ kind: 'home' })}
+          />
+        )}
+
+        {route.kind === 'module' && route.moduleId === 'stories' && (
+          <StoriesModule
+            key="module-stories"
+            totalStars={progress.totalStars}
+            onEarnStar={(stars = 1) => handleEarnStar('stories', stars)}
+            onBackHome={() => setRoute({ kind: 'home' })}
+          />
+        )}
+
         {route.kind === 'parents' && (
           <ParentDashboard
             key="parents"
@@ -364,10 +408,12 @@ export function App() {
         )}
       </AnimatePresence>
 
-      {/* Collectible Sticker Box Modal */}
-      <StickerBoxModal
+      {/* Mystery Gift Box & Free-Placement Sticker Board */}
+      <StickerBook
         open={stickerBoxOpen}
         totalStars={progress.totalStars}
+        stickerState={stickerBookState}
+        onUpdateStickerState={handleUpdateStickerBook}
         onClose={() => setStickerBoxOpen(false)}
       />
 

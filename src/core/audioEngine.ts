@@ -16,6 +16,8 @@ const PRAISE_KEYS: ReadonlyArray<VoiceKey> = [
   'praises/praise-10',
 ];
 
+type SpeakingListener = (speaking: boolean) => void;
+
 /**
  * Resolves an AudioKey into an offline /assets/audio/ path,
  * preferring the verified generated manifest when available.
@@ -37,19 +39,23 @@ export function resolveAudioPath(key: AudioKey | string): string {
  * Dual-channel offline AudioEngine singleton powered by Howler.js:
  * - `voice` channel: strictly single-active (stops previous voice immediately on new playback)
  * - `sfx` channel: concurrent UI sound effects without interrupting voiceover
+ * - Publishes speaking state so UI Speaker buttons animate while Gấu Con is talking
  */
 export class AudioEngine {
   private static instance: AudioEngine | null = null;
 
   private readonly howlCache = new Map<string, Howl>();
+  private readonly speakingListeners = new Set<SpeakingListener>();
   private activeVoiceHowl: Howl | null = null;
   private activeVoiceId: number | null = null;
   private sequenceToken = 0;
+  private autoNarrateTimer: number | null = null;
   private muted = false;
   private voiceVolume = 1;
   private sfxVolume = 0.85;
   private unlocked = false;
   private autoUnlockAttached = false;
+  private speaking = false;
 
   private constructor() {}
 
@@ -60,9 +66,28 @@ export class AudioEngine {
     return AudioEngine.instance;
   }
 
-  /**
-   * Resumes Howler AudioContext cleanly (used on first gesture and app foreground resume).
-   */
+  public isSpeaking(): boolean {
+    return this.speaking;
+  }
+
+  public subscribeSpeaking(listener: SpeakingListener): () => void {
+    this.speakingListeners.add(listener);
+    listener(this.speaking);
+    return () => {
+      this.speakingListeners.delete(listener);
+    };
+  }
+
+  private setSpeaking(next: boolean): void {
+    if (this.speaking === next) {
+      return;
+    }
+    this.speaking = next;
+    for (const listener of this.speakingListeners) {
+      listener(next);
+    }
+  }
+
   public resumeAudioContext(): void {
     try {
       const ctx = Howler.ctx;
@@ -76,10 +101,6 @@ export class AudioEngine {
     }
   }
 
-  /**
-   * Unlocks Web Audio / Howler context on the first user gesture
-   * to prevent autoplay blocking in Android WebView.
-   */
   public unlockAudio(): void {
     if (this.unlocked) {
       this.resumeAudioContext();
@@ -104,10 +125,6 @@ export class AudioEngine {
     }
   }
 
-  /**
-   * Registers global gesture listeners and foreground-resume lifecycle handlers
-   * to keep audio responsive after minimizing/restoring the tablet app.
-   */
   public attachAutoUnlock(): () => void {
     if (typeof window === 'undefined' || this.autoUnlockAttached) {
       return () => {};
@@ -149,9 +166,6 @@ export class AudioEngine {
     };
   }
 
-  /**
-   * Preloads a list of audio keys into the Howl cache for zero-latency playback.
-   */
   public preload(keys: ReadonlyArray<AudioKey>): void {
     for (const key of keys) {
       this.getOrCreateHowl(key);
@@ -159,9 +173,13 @@ export class AudioEngine {
   }
 
   /**
-   * Stops any active voiceover and cancels any running voice sequence.
+   * Stops any scheduled or currently playing voiceover and cancels active sequences.
    */
   public stopVoice(): void {
+    if (this.autoNarrateTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.autoNarrateTimer);
+      this.autoNarrateTimer = null;
+    }
     this.sequenceToken += 1;
     if (this.activeVoiceHowl) {
       if (this.activeVoiceId !== null) {
@@ -172,22 +190,46 @@ export class AudioEngine {
       this.activeVoiceHowl = null;
       this.activeVoiceId = null;
     }
+    this.setSpeaking(false);
   }
 
   /**
-   * Plays a Vietnamese voice clip on the exclusive `voice` channel.
-   * Immediately interrupts any previous voiceover to avoid overlapping audio.
+   * Cancels previous voice immediately and schedules new voice/sequence after `delayMs` (default 200ms).
+   * Returns a cleanup function suitable for React `useEffect`.
    */
+  public scheduleAutoNarrate(
+    keys: VoiceKey | ReadonlyArray<VoiceKey | string>,
+    delayMs = 200,
+  ): () => void {
+    this.stopVoice();
+    if (typeof window === 'undefined') {
+      return () => {};
+    }
+
+    const list = Array.isArray(keys) ? keys : [keys];
+    this.autoNarrateTimer = window.setTimeout(() => {
+      this.autoNarrateTimer = null;
+      if (list.length === 1) {
+        void this.playVoice(list[0]);
+      } else if (list.length > 1) {
+        void this.playSequence(list);
+      }
+    }, delayMs);
+
+    return () => {
+      if (this.autoNarrateTimer !== null) {
+        window.clearTimeout(this.autoNarrateTimer);
+        this.autoNarrateTimer = null;
+      }
+    };
+  }
+
   public playVoice(key: VoiceKey | string, volume = this.voiceVolume): Promise<void> {
     this.stopVoice();
     const token = this.sequenceToken;
     return this.playVoiceInternal(key, volume, token);
   }
 
-  /**
-   * Plays a sequence of voice clips with a natural pause between clips (default 150ms).
-   * Automatically aborts if `stopVoice()` or a new voice request occurs mid-sequence.
-   */
   public async playSequence(
     keys: ReadonlyArray<VoiceKey | string>,
     gapMs = DEFAULT_SEQUENCE_GAP_MS,
@@ -195,35 +237,36 @@ export class AudioEngine {
   ): Promise<void> {
     this.stopVoice();
     const token = this.sequenceToken;
+    this.setSpeaking(true);
 
-    for (let i = 0; i < keys.length; i += 1) {
-      if (token !== this.sequenceToken) {
-        return;
+    try {
+      for (let i = 0; i < keys.length; i += 1) {
+        if (token !== this.sequenceToken) {
+          return;
+        }
+
+        await this.playVoiceInternal(keys[i], volume, token, true);
+
+        if (token !== this.sequenceToken) {
+          return;
+        }
+
+        if (i < keys.length - 1 && gapMs > 0) {
+          await this.delay(gapMs);
+        }
       }
-
-      await this.playVoiceInternal(keys[i], volume, token);
-
-      if (token !== this.sequenceToken) {
-        return;
-      }
-
-      if (i < keys.length - 1 && gapMs > 0) {
-        await this.delay(gapMs, token);
+    } finally {
+      if (token === this.sequenceToken) {
+        this.setSpeaking(false);
       }
     }
   }
 
-  /**
-   * Plays a random praise voice clip when the child succeeds.
-   */
   public playRandomPraise(volume = this.voiceVolume): Promise<void> {
     const idx = Math.floor(Math.random() * PRAISE_KEYS.length);
     return this.playVoice(PRAISE_KEYS[idx], volume);
   }
 
-  /**
-   * Plays a UI sound effect on the concurrent `sfx` channel without interrupting voice.
-   */
   public playSfx(key: SfxKey | string, volume = this.sfxVolume): number | null {
     this.unlockAudio();
 
@@ -245,9 +288,6 @@ export class AudioEngine {
     }
   }
 
-  /**
-   * Backward-compatible convenience dispatcher routing SFX vs Voice automatically.
-   */
   public play(key: AudioKey | string, volume = 1): void {
     if (key.startsWith('sfx/')) {
       this.playSfx(key, volume);
@@ -257,15 +297,23 @@ export class AudioEngine {
   }
 
   public stopAll(): void {
+    if (this.autoNarrateTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.autoNarrateTimer);
+      this.autoNarrateTimer = null;
+    }
     this.sequenceToken += 1;
     this.activeVoiceHowl = null;
     this.activeVoiceId = null;
+    this.setSpeaking(false);
     Howler.stop();
   }
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
     Howler.mute(muted);
+    if (muted) {
+      this.setSpeaking(false);
+    }
   }
 
   public isMuted(): boolean {
@@ -295,6 +343,7 @@ export class AudioEngine {
     key: string,
     volume: number,
     expectedToken: number,
+    keepSpeakingFlag = false,
   ): Promise<void> {
     this.unlockAudio();
 
@@ -304,6 +353,9 @@ export class AudioEngine {
 
     const howl = this.getOrCreateHowl(key);
     if (!howl) {
+      if (!keepSpeakingFlag) {
+        this.setSpeaking(false);
+      }
       return Promise.resolve();
     }
 
@@ -322,16 +374,20 @@ export class AudioEngine {
           this.activeVoiceHowl = null;
           this.activeVoiceId = null;
         }
+        if (!keepSpeakingFlag && expectedToken === this.sequenceToken) {
+          this.setSpeaking(false);
+        }
         resolve();
       };
 
       const onEnd = () => finish();
       const onStop = () => finish();
       const onError = (_soundId: number, err: unknown) => {
-        console.warn(`[AudioEngine] Voice playback warning for "${key}":`, err);
+        console.warn(`[AudioEngine] Voice playback warning for key "${key}":`, err);
         finish();
       };
 
+      this.setSpeaking(true);
       howl.volume(volume);
       const id = howl.play();
 
@@ -357,19 +413,22 @@ export class AudioEngine {
       return existing;
     }
 
-    const src = resolveAudioPath(key);
-    if (!AUDIO_MANIFEST[key]) {
-      console.warn(`[AudioEngine] Audio key "${key}" not found in manifest, trying "${src}"`);
+    const manifestEntry = AUDIO_MANIFEST[key];
+    if (!manifestEntry) {
+      console.error(
+        `[AudioEngine] Missing audio key "${key}" in AUDIO_MANIFEST! Check public/assets/audio/ and scripts/generate_voices.py.`,
+      );
+      return null;
     }
 
     const howl = new Howl({
-      src: [src],
+      src: [manifestEntry.src],
       preload: true,
       onloaderror: (_id, err) => {
-        console.warn(`[AudioEngine] Could not load "${src}" (key: "${key}"):`, err);
+        console.warn(`[AudioEngine] Could not load "${manifestEntry.src}" (key: "${key}"):`, err);
       },
       onplayerror: (_id, err) => {
-        console.warn(`[AudioEngine] Could not play "${src}" (key: "${key}"):`, err);
+        console.warn(`[AudioEngine] Could not play "${manifestEntry.src}" (key: "${key}"):`, err);
       },
     });
 
@@ -377,15 +436,9 @@ export class AudioEngine {
     return howl;
   }
 
-  private delay(ms: number, expectedToken: number): Promise<void> {
+  private delay(ms: number): Promise<void> {
     return new Promise((resolve) => {
-      window.setTimeout(() => {
-        if (expectedToken === this.sequenceToken) {
-          resolve();
-        } else {
-          resolve();
-        }
-      }, ms);
+      window.setTimeout(resolve, ms);
     });
   }
 }

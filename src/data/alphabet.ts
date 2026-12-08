@@ -1,4 +1,10 @@
-import type { AlphabetItem, Level, TracePoint } from '../core/types';
+import type {
+  AlphabetItem,
+  Level,
+  StrokePath,
+  TraceableCharacter,
+  TracePoint,
+} from '../core/types';
 
 type LetterSeed = readonly [
   id: string,
@@ -8,8 +14,17 @@ type LetterSeed = readonly [
   level: Level,
   exampleVocabId: string,
   colorClass: string,
-  traceStrokes: ReadonlyArray<ReadonlyArray<TracePoint>>,
+  rawStrokes: ReadonlyArray<ReadonlyArray<TracePoint>>,
 ];
+
+const toStrokePaths = (
+  prefix: string,
+  rawStrokes: ReadonlyArray<ReadonlyArray<TracePoint>>,
+): ReadonlyArray<StrokePath> =>
+  rawStrokes.map((points, idx) => ({
+    id: `${prefix}-s${idx + 1}`,
+    points,
+  }));
 
 const ARC_C: ReadonlyArray<TracePoint> = [
   [74, 24],
@@ -33,22 +48,34 @@ const OVAL_O: ReadonlyArray<TracePoint> = [
   [50, 16],
 ];
 
+const OVAL_O_LOWERED: ReadonlyArray<TracePoint> = [
+  [50, 22],
+  [28, 32],
+  [22, 54],
+  [28, 76],
+  [50, 86],
+  [72, 76],
+  [78, 54],
+  [72, 32],
+  [50, 22],
+];
+
 const STROKE_A: ReadonlyArray<ReadonlyArray<TracePoint>> = [
-  [[50, 16], [34, 52], [20, 84]],
-  [[50, 16], [66, 52], [80, 84]],
-  [[31, 60], [50, 60], [69, 60]],
+  [[50, 18], [35, 51], [20, 84]],
+  [[50, 18], [65, 51], [80, 84]],
+  [[26, 60], [50, 60], [74, 60]],
 ];
 
 const BREVE_MARK: ReadonlyArray<TracePoint> = [
-  [36, 7],
-  [50, 14],
-  [64, 7],
+  [34, 6],
+  [50, 15],
+  [66, 6],
 ];
 
 const HAT_MARK: ReadonlyArray<TracePoint> = [
-  [36, 13],
+  [34, 15],
   [50, 5],
-  [64, 13],
+  [66, 15],
 ];
 
 const HORN_MARK: ReadonlyArray<TracePoint> = [
@@ -67,7 +94,7 @@ const SEEDS: ReadonlyArray<LetterSeed> = [
     2,
     'mat-trang',
     'bg-amber-100 border-amber-300 text-amber-700',
-    [[[50, 22], [32, 55], [20, 86]], [[50, 22], [68, 55], [80, 86]], [[32, 64], [68, 64]], BREVE_MARK],
+    [[[50, 24], [35, 55], [20, 86]], [[50, 24], [65, 55], [80, 86]], [[28, 64], [72, 64]], BREVE_MARK],
   ],
   [
     'aa',
@@ -77,7 +104,7 @@ const SEEDS: ReadonlyArray<LetterSeed> = [
     2,
     'qua-cam',
     'bg-orange-100 border-orange-300 text-orange-700',
-    [[[50, 22], [32, 55], [20, 86]], [[50, 22], [68, 55], [80, 86]], [[32, 64], [68, 64]], HAT_MARK],
+    [[[50, 24], [35, 55], [20, 86]], [[50, 24], [65, 55], [80, 86]], [[28, 64], [72, 64]], HAT_MARK],
   ],
   [
     'b',
@@ -118,7 +145,7 @@ const SEEDS: ReadonlyArray<LetterSeed> = [
     [
       [[30, 16], [30, 50], [30, 84]],
       [[30, 16], [64, 22], [76, 50], [64, 78], [30, 84]],
-      [[16, 50], [46, 50]],
+      [[14, 50], [48, 50]],
     ],
   ],
   [
@@ -210,7 +237,7 @@ const SEEDS: ReadonlyArray<LetterSeed> = [
     1,
     'con-meo',
     'bg-amber-100 border-amber-300 text-amber-700',
-    [[[20, 84], [20, 18], [50, 56], [80, 18], [80, 84]]],
+    [[[20, 84], [20, 18]], [[20, 18], [50, 56], [80, 18]], [[80, 18], [80, 84]]],
   ],
   [
     'n',
@@ -220,7 +247,7 @@ const SEEDS: ReadonlyArray<LetterSeed> = [
     1,
     'ngoi-nha',
     'bg-sky-100 border-sky-300 text-sky-700',
-    [[[26, 84], [26, 18], [74, 84], [74, 18]]],
+    [[[26, 84], [26, 18]], [[26, 18], [74, 84]], [[74, 84], [74, 18]]],
   ],
   ['o', 'O', 'o', 'o', 1, 'mat-troi', 'bg-orange-100 border-orange-300 text-orange-700', [OVAL_O]],
   [
@@ -231,20 +258,7 @@ const SEEDS: ReadonlyArray<LetterSeed> = [
     2,
     'o-to',
     'bg-emerald-100 border-emerald-300 text-emerald-700',
-    [
-      [
-        [50, 22],
-        [28, 32],
-        [22, 54],
-        [28, 76],
-        [50, 86],
-        [72, 76],
-        [78, 54],
-        [72, 32],
-        [50, 22],
-      ],
-      HAT_MARK,
-    ],
+    [OVAL_O_LOWERED, HAT_MARK],
   ],
   [
     'ow',
@@ -358,9 +372,9 @@ const SEEDS: ReadonlyArray<LetterSeed> = [
   ],
 ];
 
-/** Complete 29 Vietnamese preschool alphabet letters with phonics & trace guides. */
+/** Complete 29 Vietnamese preschool alphabet letters with sequential primary-school StrokePaths. */
 export const ALPHABET_ITEMS: ReadonlyArray<AlphabetItem> = SEEDS.map(
-  ([id, uppercase, lowercase, phoneticName, level, exampleVocabId, colorClass, traceStrokes]) => ({
+  ([id, uppercase, lowercase, phoneticName, level, exampleVocabId, colorClass, rawStrokes]) => ({
     id,
     letter: uppercase,
     uppercase,
@@ -371,6 +385,108 @@ export const ALPHABET_ITEMS: ReadonlyArray<AlphabetItem> = SEEDS.map(
     exampleAudioKey: `letters/${id}_ex`,
     exampleVocabId,
     colorClass,
-    traceStrokes,
+    traceStrokes: toStrokePaths(`letter-${id}`, rawStrokes),
+  }),
+);
+
+type DigitSeed = readonly [
+  digit: number,
+  phoneticName: string,
+  colorClass: string,
+  rawStrokes: ReadonlyArray<ReadonlyArray<TracePoint>>,
+];
+
+const DIGIT_SEEDS: ReadonlyArray<DigitSeed> = [
+  [0, 'không', 'bg-sky-100 border-sky-300 text-sky-700', [OVAL_O]],
+  [1, 'một', 'bg-rose-100 border-rose-300 text-rose-700', [[[34, 34], [54, 16]], [[54, 16], [54, 84]]]],
+  [
+    2,
+    'hai',
+    'bg-amber-100 border-amber-300 text-amber-700',
+    [[[26, 32], [40, 18], [62, 18], [72, 32], [62, 50], [26, 84]], [[26, 84], [76, 84]]],
+  ],
+  [
+    3,
+    'ba',
+    'bg-emerald-100 border-emerald-300 text-emerald-700',
+    [[[28, 24], [50, 16], [68, 28], [50, 48], [70, 66], [50, 84], [26, 74]]],
+  ],
+  [
+    4,
+    'bốn',
+    'bg-violet-100 border-violet-300 text-violet-700',
+    [[[58, 16], [24, 62], [78, 62]], [[58, 16], [58, 84]]],
+  ],
+  [
+    5,
+    'năm',
+    'bg-orange-100 border-orange-300 text-orange-700',
+    [[[32, 18], [32, 46], [58, 44], [74, 62], [58, 84], [28, 76]], [[32, 18], [72, 18]]],
+  ],
+  [
+    6,
+    'sáu',
+    'bg-teal-100 border-teal-300 text-teal-700',
+    [[[66, 20], [42, 20], [26, 46], [30, 74], [52, 84], [72, 70], [64, 52], [40, 50], [26, 62]]],
+  ],
+  [
+    7,
+    'bảy',
+    'bg-pink-100 border-pink-300 text-pink-700',
+    [[[24, 20], [74, 20], [40, 84]]],
+  ],
+  [
+    8,
+    'tám',
+    'bg-indigo-100 border-indigo-300 text-indigo-700',
+    [
+      [
+        [50, 16],
+        [30, 26],
+        [34, 42],
+        [50, 50],
+        [68, 60],
+        [70, 76],
+        [50, 84],
+        [30, 76],
+        [32, 60],
+        [50, 50],
+        [66, 42],
+        [70, 26],
+        [50, 16],
+      ],
+    ],
+  ],
+  [
+    9,
+    'chín',
+    'bg-lime-100 border-lime-300 text-lime-700',
+    [[[70, 36], [54, 18], [32, 24], [28, 42], [46, 54], [70, 44], [70, 36], [70, 68], [52, 84], [30, 78]]],
+  ],
+];
+
+/** Complete 10 traceable digits (0-9) with offline Vietnamese voiceover. */
+export const TRACEABLE_DIGITS: ReadonlyArray<TraceableCharacter> = DIGIT_SEEDS.map(
+  ([digit, phoneticName, colorClass, rawStrokes]) => ({
+    id: `digit-${digit}`,
+    label: String(digit),
+    phoneticName,
+    kind: 'digit',
+    audioKey: `numbers/${digit}`,
+    colorClass,
+    strokes: toStrokePaths(`digit-${digit}`, rawStrokes),
+  }),
+);
+
+export const TRACEABLE_LETTERS: ReadonlyArray<TraceableCharacter> = ALPHABET_ITEMS.map(
+  (item) => ({
+    id: item.id,
+    label: item.uppercase,
+    sublabel: item.lowercase,
+    phoneticName: item.phoneticName,
+    kind: 'letter',
+    audioKey: item.audioKey,
+    colorClass: item.colorClass,
+    strokes: item.traceStrokes,
   }),
 );

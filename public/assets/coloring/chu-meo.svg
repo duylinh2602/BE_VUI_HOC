@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <rect width="800" height="600" fill="#ffffff"/>
+  <!-- Tail -->
+  <path d="M525,440 Q670,430 660,305 Q650,245 605,270 Q575,295 605,340 Q615,390 520,405 Z" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Ears -->
+  <polygon points="260,180 245,75 345,135" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="540,180 555,75 455,135" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Body -->
+  <ellipse cx="400" cy="410" rx="135" ry="120" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <ellipse cx="400" cy="430" rx="75" ry="72" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <!-- Head -->
+  <circle cx="400" cy="215" r="120" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <!-- Eyes, Nose, Whiskers -->
+  <circle cx="352" cy="198" r="12" fill="#111827"/>
+  <circle cx="448" cy="198" r="12" fill="#111827"/>
+  <polygon points="385,232 415,232 400,250" fill="#111827"/>
+  <line x1="255" y1="225" x2="325" y2="232" stroke="#111827" stroke-width="7" stroke-linecap="round"/>
+  <line x1="255" y1="255" x2="325" y2="250" stroke="#111827" stroke-width="7" stroke-linecap="round"/>
+  <line x1="475" y1="232" x2="545" y2="225" stroke="#111827" stroke-width="7" stroke-linecap="round"/>
+  <line x1="475" y1="250" x2="545" y2="255" stroke="#111827" stroke-width="7" stroke-linecap="round"/>
+</svg>

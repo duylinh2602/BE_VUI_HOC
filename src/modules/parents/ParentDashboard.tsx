@@ -85,7 +85,7 @@ export function ParentDashboard({
             Góc Phụ Huynh
           </h1>
           <p className="hidden text-xs font-semibold text-slate-500 sm:block">
-            Quản lý thời gian học, tiến độ 6 kỹ năng & âm thanh
+            Quản lý thời gian học, tiến độ 8 kỹ năng & âm thanh
           </p>
         </div>
 
@@ -253,7 +253,7 @@ export function ParentDashboard({
               </div>
               <div>
                 <h2 className="text-base font-extrabold text-slate-800 sm:text-lg">
-                  Thống kê tiến độ 6 nhóm kỹ năng
+                  Thống kê tiến độ 8 nhóm kỹ năng
                 </h2>
                 <p className="text-xs font-semibold text-slate-500">
                   Tổng bài đã hoàn thành: {totalActivities} • Chuỗi ngày học: {progress.streakDays} ngày
@@ -262,7 +262,7 @@ export function ParentDashboard({
             </div>
           </div>
 
-          <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
             {LEARNING_MODULES.map((mod) => {
               const stat = progress.modules[mod.id];
               const pct = Math.min(100, stat.completedActivities * 10);

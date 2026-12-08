@@ -8,7 +8,7 @@ export interface BackHomeButtonProps {
 }
 
 /**
- * Large toddler-friendly Home button anchored in the top-left of every game screen.
+ * Compact, high-contrast Home button anchored at top-left in all modules.
  */
 export function BackHomeButton({ onClick, label = 'Về Nhà' }: BackHomeButtonProps) {
   return (
@@ -22,9 +22,9 @@ export function BackHomeButton({ onClick, label = 'Về Nhà' }: BackHomeButtonP
         onClick();
       }}
       aria-label={label}
-      className="flex items-center gap-2 rounded-3xl border-4 border-white bg-amber-400 px-4 py-2.5 text-base font-extrabold text-amber-950 shadow-lg active:shadow-md sm:px-5 sm:py-3 sm:text-lg"
+      className="flex h-9 shrink-0 items-center gap-1.5 rounded-2xl border-2 border-white bg-amber-400 px-3 text-xs font-extrabold whitespace-nowrap text-amber-950 shadow-md active:shadow-sm md:h-11 md:gap-2 md:rounded-3xl md:px-4 md:text-base short:h-9 short:px-2.5 short:text-xs"
     >
-      <Home className="h-6 w-6 stroke-[2.6] sm:h-7 sm:w-7" />
+      <Home className="h-4 w-4 stroke-[2.6] md:h-5 md:w-5 short:h-4 short:w-4" />
       <span>{label}</span>
     </motion.button>
   );

@@ -1,5 +1,5 @@
-import type { MathLevelConfig } from '../core/types';
-import { ASSET_MANIFEST } from './assetManifest';
+import type { MathLevelConfig, VocabItem } from '../core/types';
+import { getVocabItemById, VOCABULARY_ITEMS } from './vocabulary';
 
 /** Math module level configurations (Levels 1-3). */
 export const MATH_LEVELS: ReadonlyArray<MathLevelConfig> = [
@@ -41,6 +41,6 @@ export const MATH_COUNTABLE_IDS = [
   'o-to',
 ] as const;
 
-export function getMathVisualItem(id: string) {
-  return ASSET_MANIFEST[id] ?? ASSET_MANIFEST['qua-tao'];
+export function getMathVisualItem(id: string): VocabItem {
+  return getVocabItemById(id) ?? VOCABULARY_ITEMS[0];
 }

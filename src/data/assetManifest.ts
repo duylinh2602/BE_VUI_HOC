@@ -6,7 +6,7 @@
 export interface AssetManifestEntry {
   id: string;
   word: string;
-  category: 'animal' | 'fruit' | 'food' | 'vehicle' | 'nature' | 'object' | 'custom';
+  category: 'animal' | 'fruit' | 'food' | 'vehicle' | 'nature' | 'object' | 'household' | 'body_cloth' | 'profession' | 'custom';
   imagePath: string;
 }
 
@@ -310,5 +310,221 @@ export const ASSET_MANIFEST: Record<string, AssetManifestEntry> = {
     word: 'Cái ô',
     category: 'object',
     imagePath: '/assets/items/cai-o.png',
+  },
+  'con-ong': {
+    id: 'con-ong',
+    word: 'Con ong',
+    category: 'animal',
+    imagePath: '/assets/items/con-ong.png',
+  },
+  'con-cuu': {
+    id: 'con-cuu',
+    word: 'Con cừu',
+    category: 'animal',
+    imagePath: '/assets/items/con-cuu.png',
+  },
+  'con-gau': {
+    id: 'con-gau',
+    word: 'Con gấu',
+    category: 'animal',
+    imagePath: '/assets/items/con-gau.png',
+  },
+  'banh-mi': {
+    id: 'banh-mi',
+    word: 'Bánh mì',
+    category: 'food',
+    imagePath: '/assets/items/banh-mi.png',
+  },
+  'qua-le': {
+    id: 'qua-le',
+    word: 'Quả lê',
+    category: 'fruit',
+    imagePath: '/assets/items/qua-le.png',
+  },
+  'xe-may': {
+    id: 'xe-may',
+    word: 'Xe máy',
+    category: 'vehicle',
+    imagePath: '/assets/items/xe-may.png',
+  },
+  'troi-mua': {
+    id: 'troi-mua',
+    word: 'Trời mưa',
+    category: 'nature',
+    imagePath: '/assets/items/troi-mua.png',
+  },
+  'bong-tuyet': {
+    id: 'bong-tuyet',
+    word: 'Bông tuyết',
+    category: 'nature',
+    imagePath: '/assets/items/bong-tuyet.png',
+  },
+  'tia-chop': {
+    id: 'tia-chop',
+    word: 'Tia chớp',
+    category: 'nature',
+    imagePath: '/assets/items/tia-chop.png',
+  },
+  'ngon-nui': {
+    id: 'ngon-nui',
+    word: 'Ngọn núi',
+    category: 'nature',
+    imagePath: '/assets/items/ngon-nui.png',
+  },
+  'song-bien': {
+    id: 'song-bien',
+    word: 'Sóng biển',
+    category: 'nature',
+    imagePath: '/assets/items/song-bien.png',
+  },
+  'cai-ghe': {
+    id: 'cai-ghe',
+    word: 'Cái ghế',
+    category: 'household',
+    imagePath: '/assets/items/cai-ghe.png',
+  },
+  'cai-giuong': {
+    id: 'cai-giuong',
+    word: 'Cái giường',
+    category: 'household',
+    imagePath: '/assets/items/cai-giuong.png',
+  },
+  'tivi': {
+    id: 'tivi',
+    word: 'Ti vi',
+    category: 'household',
+    imagePath: '/assets/items/tivi.png',
+  },
+  'ban-chai': {
+    id: 'ban-chai',
+    word: 'Bàn chải',
+    category: 'household',
+    imagePath: '/assets/items/ban-chai.png',
+  },
+  'cai-coc': {
+    id: 'cai-coc',
+    word: 'Cái cốc',
+    category: 'household',
+    imagePath: '/assets/items/cai-coc.png',
+  },
+  'cai-bat': {
+    id: 'cai-bat',
+    word: 'Cái bát',
+    category: 'household',
+    imagePath: '/assets/items/cai-bat.png',
+  },
+  'cai-thia': {
+    id: 'cai-thia',
+    word: 'Cái thìa',
+    category: 'household',
+    imagePath: '/assets/items/cai-thia.png',
+  },
+  'chia-khoa': {
+    id: 'chia-khoa',
+    word: 'Chìa khóa',
+    category: 'household',
+    imagePath: '/assets/items/chia-khoa.png',
+  },
+  'den-pin': {
+    id: 'den-pin',
+    word: 'Đèn pin',
+    category: 'household',
+    imagePath: '/assets/items/den-pin.png',
+  },
+  'binh-sua': {
+    id: 'binh-sua',
+    word: 'Bình sữa',
+    category: 'household',
+    imagePath: '/assets/items/binh-sua.png',
+  },
+  'doi-mat': {
+    id: 'doi-mat',
+    word: 'Đôi mắt',
+    category: 'body_cloth',
+    imagePath: '/assets/items/doi-mat.png',
+  },
+  'ban-tay': {
+    id: 'ban-tay',
+    word: 'Bàn tay',
+    category: 'body_cloth',
+    imagePath: '/assets/items/ban-tay.png',
+  },
+  'ban-chan': {
+    id: 'ban-chan',
+    word: 'Bàn chân',
+    category: 'body_cloth',
+    imagePath: '/assets/items/ban-chan.png',
+  },
+  'cai-ao': {
+    id: 'cai-ao',
+    word: 'Cái áo',
+    category: 'body_cloth',
+    imagePath: '/assets/items/cai-ao.png',
+  },
+  'cai-quan': {
+    id: 'cai-quan',
+    word: 'Cái quần',
+    category: 'body_cloth',
+    imagePath: '/assets/items/cai-quan.png',
+  },
+  'cai-mu': {
+    id: 'cai-mu',
+    word: 'Cái mũ',
+    category: 'body_cloth',
+    imagePath: '/assets/items/cai-mu.png',
+  },
+  'doi-giay': {
+    id: 'doi-giay',
+    word: 'Đôi giày',
+    category: 'body_cloth',
+    imagePath: '/assets/items/doi-giay.png',
+  },
+  'kinh-mat': {
+    id: 'kinh-mat',
+    word: 'Kính mắt',
+    category: 'body_cloth',
+    imagePath: '/assets/items/kinh-mat.png',
+  },
+  'doi-tat': {
+    id: 'doi-tat',
+    word: 'Đôi tất',
+    category: 'body_cloth',
+    imagePath: '/assets/items/doi-tat.png',
+  },
+  'bac-si': {
+    id: 'bac-si',
+    word: 'Bác sĩ',
+    category: 'profession',
+    imagePath: '/assets/items/bac-si.png',
+  },
+  'co-giao': {
+    id: 'co-giao',
+    word: 'Cô giáo',
+    category: 'profession',
+    imagePath: '/assets/items/co-giao.png',
+  },
+  'chu-cong-an': {
+    id: 'chu-cong-an',
+    word: 'Chú công an',
+    category: 'profession',
+    imagePath: '/assets/items/chu-cong-an.png',
+  },
+  'linh-cuu-hoa': {
+    id: 'linh-cuu-hoa',
+    word: 'Lính cứu hỏa',
+    category: 'profession',
+    imagePath: '/assets/items/linh-cuu-hoa.png',
+  },
+  'dau-bep': {
+    id: 'dau-bep',
+    word: 'Đầu bếp',
+    category: 'profession',
+    imagePath: '/assets/items/dau-bep.png',
+  },
+  'phi-hanh-gia': {
+    id: 'phi-hanh-gia',
+    word: 'Phi hành gia',
+    category: 'profession',
+    imagePath: '/assets/items/phi-hanh-gia.png',
   },
 };

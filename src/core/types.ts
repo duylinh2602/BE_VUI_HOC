@@ -12,7 +12,9 @@ export type ModuleId =
   | 'memory'
   | 'logic'
   | 'coloring'
-  | 'music';
+  | 'music'
+  | 'lifeskills'
+  | 'stories';
 
 /** Built-in sound effect keys mapped to local files under /assets/audio/sfx/. */
 export type SfxKey =
@@ -30,6 +32,11 @@ export type VoiceKey =
   | `colors_shapes/${string}`
   | `praises/${string}`
   | `prompts/${string}`
+  | `instructions/${string}`
+  | `pairs/${string}`
+  | `animals/${string}`
+  | `lifeskills/${string}`
+  | `stories/${string}`
   | `songs/${string}`;
 
 /** Unified audio identifier consumed by the offline audio engine. */
@@ -77,6 +84,9 @@ export type VocabCategory =
   | 'vehicle'
   | 'nature'
   | 'object'
+  | 'household'
+  | 'body_cloth'
+  | 'profession'
   | 'color'
   | 'shape';
 
@@ -84,6 +94,10 @@ export type VocabCategory =
 export interface VocabItem {
   id: string;
   word: string;
+  /** Natural Vietnamese classifier (e.g. 'bạn' for animals, 'quả' for fruits, 'chiếc' for vehicles). */
+  classifier: string;
+  /** Natural spoken/displayed noun phrase (e.g. 'bạn mèo', 'quả táo', 'chiếc ô tô'). */
+  spokenPhrase: string;
   category: VocabCategory;
   level: Level;
   /** Relative asset path under /assets/items/. */
@@ -95,6 +109,24 @@ export interface VocabItem {
 
 /** Normalized polyline stroke point (0..100) for toddler letter tracing canvas. */
 export type TracePoint = readonly [number, number];
+
+/** Named ordered stroke polyline for sequential stroke-by-stroke validation. */
+export interface StrokePath {
+  id: string;
+  points: ReadonlyArray<TracePoint>;
+}
+
+/** Unified traceable character contract supporting both 29 letters and digits 0-9. */
+export interface TraceableCharacter {
+  id: string;
+  label: string;
+  sublabel?: string;
+  phoneticName: string;
+  kind: 'letter' | 'digit';
+  audioKey: VoiceKey;
+  colorClass: string;
+  strokes: ReadonlyArray<StrokePath>;
+}
 
 /** Vietnamese alphabet letter definition for phonics, recognition & tracing activities. */
 export interface AlphabetItem {
@@ -108,7 +140,7 @@ export interface AlphabetItem {
   exampleAudioKey: VoiceKey;
   exampleVocabId: string;
   colorClass: string;
-  traceStrokes: ReadonlyArray<ReadonlyArray<TracePoint>>;
+  traceStrokes: ReadonlyArray<StrokePath>;
 }
 
 /** Configuration metadata for a math level. */

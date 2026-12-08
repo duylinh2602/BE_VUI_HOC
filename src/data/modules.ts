@@ -1,7 +1,7 @@
 import type { ModuleId, ModuleMeta } from '../core/types';
 
 /**
- * Single source of truth for the 6 learning modules shown on HomeScreen and ParentDashboard.
+ * Single source of truth for the 8 learning modules shown on HomeScreen and ParentDashboard.
  */
 export const LEARNING_MODULES: ReadonlyArray<ModuleMeta> = [
   {
@@ -63,6 +63,26 @@ export const LEARNING_MODULES: ReadonlyArray<ModuleMeta> = [
     badgeBgClass: 'bg-orange-500',
     textColorClass: 'text-orange-900',
     previewImage: '/assets/items/ngoi-sao.png',
+  },
+  {
+    id: 'lifeskills',
+    title: 'Kỹ Năng Sống',
+    subtitle: 'Thời tiết, giao thông & thói quen tốt',
+    cardBgClass: 'bg-teal-100/95 hover:bg-teal-200/95',
+    borderClass: 'border-teal-300',
+    badgeBgClass: 'bg-teal-500',
+    textColorClass: 'text-teal-900',
+    previewImage: '/assets/items/cai-o.png',
+  },
+  {
+    id: 'stories',
+    title: 'Góc Kể Chuyện',
+    subtitle: 'Truyện tranh tương tác có giọng đọc',
+    cardBgClass: 'bg-pink-100/95 hover:bg-pink-200/95',
+    borderClass: 'border-pink-300',
+    badgeBgClass: 'bg-pink-500',
+    textColorClass: 'text-pink-900',
+    previewImage: '/assets/items/con-tho.png',
   },
 ];
 

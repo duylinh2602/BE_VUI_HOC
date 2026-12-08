@@ -25,18 +25,20 @@ VOICE_NAME = "vi-VN-HoaiMyNeural"
 VOICE_RATE = "-12%"
 VOICE_PITCH = "+3Hz"
 MIN_BYTES = 1024
-MAX_RETRIES = 4
+MAX_RETRIES = 3
 CONCURRENCY = 1
-REQUEST_DELAY_SEC = 0.2
-TTS_TIMEOUT_SEC = 20.0
+REQUEST_DELAY_SEC = 0.5
+TTS_TIMEOUT_SEC = 25.0
 
 
 @dataclass(frozen=True)
 class VoiceEntry:
     key: str       # e.g. "letters/a"
-    category: str  # letters | numbers | items | colors_shapes | praises | prompts
+    category: str  # letters | numbers | items | colors_shapes | praises | prompts | lifeskills | stories
     text: str      # spoken Vietnamese text
     rel_path: Path # relative to VI_AUDIO_DIR
+    rate: str = VOICE_RATE
+    pitch: str = VOICE_PITCH
 
 
 # 29 Vietnamese preschool alphabet letters (phonetic pronunciation + example)
@@ -73,6 +75,7 @@ LETTERS: tuple[tuple[str, str, str], ...] = (
 )
 
 NUMBERS_VI: tuple[str, ...] = (
+    "không",
     "một",
     "hai",
     "ba",
@@ -140,6 +143,105 @@ PROMPTS: tuple[tuple[str, str], ...] = (
     ("tim_khac_biet", "Hình nào khác với các hình còn lại nhỉ?"),
 )
 
+INSTRUCTIONS: tuple[tuple[str, str], ...] = (
+    ("home_welcome", "Chào bé yêu! Hôm nay con muốn chơi trò gì nào?"),
+    ("alphabet_explore", "Bé hãy chạm vào từng chữ cái để nghe đọc nhé!"),
+    ("alphabet_quiz", "Bé hãy nghe và tìm đúng chữ"),
+    ("alphabet_trace_prefix", "Bé hãy di ngón tay theo đường chấm bi để tô chữ"),
+    ("math_count", "Bé hãy chạm vào từng hình để đếm, rồi chọn số đúng ở bên dưới nhé!"),
+    ("math_more", "Con nhìn xem, bên nào có nhiều hơn nào?"),
+    ("math_less", "Con nhìn xem, bên nào có ít hơn nào?"),
+    ("math_bigger", "Bạn nào to hơn, con chọn giúp gấu con nhé!"),
+    ("math_smaller", "Bạn nào nhỏ hơn, con chọn giúp gấu con nhé!"),
+    ("math_add", "Cùng cộng xem có tất cả mấy hình nhé!"),
+    ("math_sub", "Nếu bớt đi thì còn lại mấy hình nhỉ?"),
+    ("memory_match", "Bé hãy lật hai thẻ giống nhau nhé!"),
+    ("memory_watch", "Bé hãy nhìn thật kỹ và ghi nhớ các hình trên màn hình nhé!"),
+    ("memory_missing", "Ôi! Món nào vừa biến mất rồi? Bé chọn ở bên dưới nhé!"),
+    ("logic_shadow", "Bé hãy kéo hình vào đúng chiếc bóng của nó nhé!"),
+    ("logic_odd_one", "Trong bốn hình này, hình nào khác với các hình còn lại nhỉ?"),
+    ("logic_pattern", "Con nhìn xem hình tiếp theo ở dấu hỏi chấm là hình gì nhé!"),
+    ("coloring_guide", "Bé hãy chọn màu rồi chạm vào tranh để tô thật đẹp nhé!"),
+    ("music_xylophone", "Bé hãy chạm vào các phím đàn cầu vồng để chơi nhạc nhé!"),
+    ("music_animals", "Bé hãy chạm vào các bạn động vật để nghe tiếng vui nhộn nhé!"),
+    ("music_follow", "Bé hãy bấm theo phím đàn đang phát sáng nhé!"),
+    ("alphabet_initial", "Bé hãy nhìn hình và chọn chữ cái bắt đầu đúng nhé!"),
+    ("math_train", "Toa tàu nào bị thiếu số rồi? Bé hãy chọn số điền vào nhé!"),
+    ("math_tall", "Bạn nào cao hơn, con chọn giúp gấu con nhé!"),
+    ("math_short", "Bạn nào thấp hơn, con chọn giúp gấu con nhé!"),
+    ("math_long", "Đồ vật nào dài hơn nào? Bé chọn nhé!"),
+    ("math_short_len", "Đồ vật nào ngắn hơn nào? Bé chọn nhé!"),
+    ("memory_simon", "Bé hãy nhìn đèn nhạc phát sáng rồi bấm lại đúng thứ tự nhé!"),
+    ("logic_pairs", "Hai hình nào đi cùng nhau nhỉ? Bé hãy chạm để ghép cặp nhé!"),
+    ("logic_size_order", "Bé hãy sắp xếp từ nhỏ nhất đến to nhất nhé!"),
+    ("logic_jigsaw", "Bé hãy chạm chọn từng mảnh ghép để hoàn thành bức tranh nhé!"),
+)
+
+PAIRS: tuple[tuple[str, str], ...] = (
+    ("rain_umbrella", "Trời mưa thì mình cần chiếc ô nhé!"),
+    ("bee_flower", "Bạn ong đi hút mật hoa thật ngọt ngào!"),
+    ("brush_cup", "Đánh răng sạch sẽ với bàn chải và chiếc cốc nào!"),
+    ("rabbit_carrot", "Bạn thỏ thích ăn củ cà rốt giòn tan!"),
+    ("foot_shoe", "Bàn chân xinh đi đôi giày thật đẹp!"),
+    ("baby_bottle", "Em bé gấu uống bình sữa thật ngon lành!"),
+)
+
+ANIMAL_SOUNDS: tuple[tuple[str, str], ...] = (
+    ("sound_cat", "Mèo con kêu meo meo!"),
+    ("sound_dog", "Chó con sủa gâu gâu!"),
+    ("sound_duck", "Vịt con kêu cạp cạp!"),
+    ("sound_rooster", "Gà trống gáy ò ó o!"),
+    ("sound_frog", "Ếch con kêu ộp ộp!"),
+    ("sound_cow", "Bò sữa kêu ùm bò!"),
+    ("sound_pig", "Heo con kêu ụt ịt!"),
+    ("sound_elephant", "Voi con thổi vòi pí po!"),
+)
+
+LIFESKILLS: tuple[tuple[str, str], ...] = (
+    ("w_rain_q", "Trời đang mưa to rồi, bé chọn đồ gì để đi ra ngoài nhỉ?"),
+    ("w_rain_ok", "Đúng rồi! Trời mưa mình mang cái ô cho khỏi bị ướt nhé!"),
+    ("w_sun_q", "Trời nắng to rồi, bé chọn gì để che nắng nhé?"),
+    ("w_sun_ok", "Giỏi lắm! Đội chiếc mũ giúp che nắng bảo vệ đầu thật tốt!"),
+    ("w_sun2_q", "Ánh nắng chói quá, bé chọn gì để bảo vệ đôi mắt nào?"),
+    ("w_sun2_ok", "Chính xác! Đeo kính mát giúp đôi mắt bé không bị chói nắng!"),
+    ("w_cold_q", "Trời lạnh quá rồi, bé mặc gì cho ấm áp nhỉ?"),
+    ("w_cold_ok", "Tuyệt vời! Mặc chiếc áo ấm giúp cơ thể bé luôn khỏe mạnh!"),
+    ("t_red_q", "Đèn đỏ bật rồi! Bạn nhỏ phải làm gì khi muốn qua đường?"),
+    ("t_red_ok", "Đúng rồi! Đèn đỏ là phải dừng lại ngay để an toàn nhé!"),
+    ("t_yellow_q", "Đèn vàng sáng rồi! Mình cần làm gì để thật an toàn nào?"),
+    ("t_yellow_ok", "Giỏi lắm! Gặp đèn vàng mình đi chậm lại và chú ý quan sát!"),
+    ("t_green_q", "Đèn xanh bật sáng rồi! Bây giờ bạn nhỏ được làm gì nhỉ?"),
+    ("t_green_ok", "Hoan hô! Đèn xanh mình đi qua trên vạch kẻ đường nhé!"),
+    ("h_toy_q", "Chơi xong rồi, quả bóng đồ chơi cất vào đâu cho gọn nhỉ?"),
+    ("h_toy2_q", "Chiếc ô tô đồ chơi mình cất vào Giỏ Đồ Chơi hay Thùng Rác nhỉ?"),
+    ("h_toy_ok", "Đúng rồi! Chơi xong mình cất đồ chơi vào giỏ thật gọn gàng!"),
+    ("h_trash_q", "Ăn chuối xong, vỏ chuối và rác vụn mình bỏ vào đâu nhé?"),
+    ("h_trash_ok", "Bé ngoan quá! Bỏ rác vào thùng giúp nhà cửa và lớp học luôn sạch!"),
+    ("h_day_q", "Bé đi học và đọc sách cùng cô giáo vào Ban Ngày hay Ban Đêm?"),
+    ("h_day_ok", "Chuẩn luôn! Ban ngày trời sáng bé đi học và vui chơi thật vui!"),
+    ("h_night_q", "Đánh răng sạch sẽ và lên giường ngủ ngon vào Ban Ngày hay Ban Đêm?"),
+    ("h_night_ok", "Giỏi quá! Buổi tối bé nhớ đánh răng rồi đi ngủ sớm nhé!"),
+)
+
+STORIES_VI: tuple[tuple[str, str], ...] = (
+    ("bear_1", "Buổi sáng đẹp trời, Gấu Con có chiếc ô tô đỏ rất đẹp và một quả bóng tròn xinh."),
+    ("bear_2", "Bạn Thỏ Trắng ghé sang nhà chơi, nhìn chiếc ô tô đỏ mà mắt sáng long lanh thích thú."),
+    ("bear_3", "Gấu Con mỉm cười thân thiện, mời bạn Thỏ cùng lái ô tô và chuyền quả bóng cho nhau."),
+    ("bear_4", "Hai bạn chơi chung thật là vui! Biết chia sẻ với bạn làm tình bạn thêm gắn bó."),
+    ("rabbit_1", "Ông mặt trời đi ngủ, vầng trăng sáng lên rồi! Thỏ Con vừa ăn một miếng bánh kem thật ngọt."),
+    ("rabbit_2", "Thỏ Mẹ nhắc nhẹ: Thỏ Con ơi, trước khi đi ngủ mình nhớ đánh răng cho khỏi bị sâu răng nhé!"),
+    ("rabbit_3", "Thỏ Con cầm bàn chải chải răng thật kỹ từ trên xuống dưới, rồi súc miệng với chiếc cốc nước mát."),
+    ("rabbit_4", "Hàm răng trắng tinh thơm tho quá! Thỏ Con leo lên chiếc giường êm ái và ngủ thật ngon giấc."),
+    ("duck_1", "Sáng sớm nắng vàng, Vịt Con theo mẹ đi chợ. Trên đường có rất nhiều chiếc ô tô đang chạy."),
+    ("duck_2", "Đến ngã tư, đèn đỏ bật sáng rồi! Vịt Con ngoan ngoãn nắm tay mẹ đứng lại chờ bên lề đường."),
+    ("duck_3", "Đèn xanh bật lên rồi! Vịt Con cùng mẹ bước thật ngay ngắn qua đường trên vạch kẻ trắng."),
+    ("duck_4", "Qua đường an toàn thật dễ dàng! Vịt Con nghe lời mẹ nên đi đâu cũng luôn an toàn và vui vẻ."),
+    ("ant_1", "Dưới ánh nắng ấm áp, chú Kiến nhỏ cần mẫn tìm từng mẩu bánh mì mang về cất trong tổ."),
+    ("ant_2", "Bạn Ong bay ngang qua thấy chú Kiến vác quả táo to, liền khen chú Kiến thật chăm chỉ."),
+    ("ant_3", "Rồi trời đổ mưa và gió lạnh kéo đến, nhưng tổ của chú Kiến đã đầy ắp thức ăn thơm ngon!"),
+    ("ant_4", "Nhờ chăm chỉ mỗi ngày không bỏ cuộc, chú Kiến có mùa đông thật ấm áp và đủ đầy!"),
+)
+
 
 def parse_items_from_asset_manifest() -> list[tuple[str, str]]:
     if not ASSET_MANIFEST_PATH.is_file():
@@ -176,7 +278,7 @@ def build_voice_entries() -> list[VoiceEntry]:
             )
         )
 
-    for idx, word in enumerate(NUMBERS_VI, start=1):
+    for idx, word in enumerate(NUMBERS_VI):
         entries.append(
             VoiceEntry(
                 key=f"numbers/{idx}",
@@ -226,6 +328,58 @@ def build_voice_entries() -> list[VoiceEntry]:
             )
         )
 
+    for slug, spoken in INSTRUCTIONS:
+        entries.append(
+            VoiceEntry(
+                key=f"instructions/{slug}",
+                category="instructions",
+                text=spoken,
+                rel_path=Path("instructions") / f"{slug}.mp3",
+            )
+        )
+
+    for slug, spoken in PAIRS:
+        entries.append(
+            VoiceEntry(
+                key=f"pairs/{slug}",
+                category="pairs",
+                text=spoken,
+                rel_path=Path("pairs") / f"{slug}.mp3",
+            )
+        )
+
+    for slug, spoken in ANIMAL_SOUNDS:
+        entries.append(
+            VoiceEntry(
+                key=f"animals/{slug}",
+                category="animals",
+                text=spoken,
+                rel_path=Path("animals") / f"{slug}.mp3",
+            )
+        )
+
+    for slug, spoken in LIFESKILLS:
+        entries.append(
+            VoiceEntry(
+                key=f"lifeskills/{slug}",
+                category="lifeskills",
+                text=spoken,
+                rel_path=Path("lifeskills") / f"{slug}.mp3",
+            )
+        )
+
+    for slug, spoken in STORIES_VI:
+        entries.append(
+            VoiceEntry(
+                key=f"stories/{slug}",
+                category="stories",
+                text=spoken,
+                rel_path=Path("stories") / f"{slug}.mp3",
+                rate="-15%",
+                pitch="+4Hz",
+            )
+        )
+
     return entries
 
 
@@ -249,8 +403,8 @@ async def synthesize_one(
                 communicate = edge_tts.Communicate(
                     entry.text,
                     VOICE_NAME,
-                    rate=VOICE_RATE,
-                    pitch=VOICE_PITCH,
+                    rate=entry.rate,
+                    pitch=entry.pitch,
                 )
                 await asyncio.wait_for(communicate.save(str(tmp_path)), timeout=TTS_TIMEOUT_SEC)
                 if tmp_path.is_file() and tmp_path.stat().st_size > MIN_BYTES:

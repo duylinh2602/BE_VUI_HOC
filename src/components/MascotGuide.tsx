@@ -11,7 +11,7 @@ export interface MascotGuideProps {
 }
 
 const SIZE_CLASSES: Record<'sm' | 'md' | 'lg', string> = {
-  sm: 'h-14 w-14 sm:h-16 sm:w-16',
+  sm: 'h-9 w-9 md:h-12 md:w-12 short:h-9 short:w-9',
   md: 'h-20 w-20 sm:h-24 sm:w-24',
   lg: 'h-28 w-28 sm:h-32 sm:w-32',
 };
@@ -44,7 +44,7 @@ export function MascotGuide({
       disabled={!interactive}
       aria-label="Chạm vào Gấu Con để nghe lời chào"
       whileTap={interactive ? { scale: 0.92 } : undefined}
-      className="group flex items-center gap-3 rounded-3xl border-2 border-white/90 bg-white/85 px-3 py-1.5 shadow-lg backdrop-blur-xs"
+      className="group flex items-center gap-2 rounded-2xl border-2 border-white/90 bg-white/85 px-2.5 py-1 shadow-md backdrop-blur-xs md:gap-3 md:rounded-3xl md:px-3"
     >
       <motion.div
         animate={
@@ -67,10 +67,10 @@ export function MascotGuide({
       </motion.div>
 
       {message && (
-        <div className="pr-2 text-left">
-          <p className="text-sm font-extrabold text-amber-900 sm:text-base">{message}</p>
+        <div className="pr-1 text-left">
+          <p className="text-xs font-extrabold text-amber-900 md:text-base short:text-xs">{message}</p>
           {interactive && (
-            <p className="text-xs font-semibold text-amber-700/85">
+            <p className="hidden text-[11px] font-semibold text-amber-700/85 md:block short:hidden">
               Chạm Gấu Con nhé!
             </p>
           )}
