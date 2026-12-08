@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <rect width="800" height="600" fill="#ffffff"/>
+  <!-- Upper Wings -->
+  <path d="M375,260 C230,85 95,155 155,305 C185,365 305,340 375,305 Z" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M425,260 C570,85 705,155 645,305 C615,365 495,340 425,305 Z" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Lower Wings -->
+  <path d="M375,320 C245,340 165,455 245,515 C315,545 365,450 375,375 Z" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M425,320 C555,340 635,455 555,515 C485,545 435,450 425,375 Z" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Wing Dots -->
+  <circle cx="245" cy="230" r="36" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <circle cx="555" cy="230" r="36" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <circle cx="275" cy="430" r="28" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <circle cx="525" cy="430" r="28" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <!-- Body -->
+  <ellipse cx="400" cy="340" rx="28" ry="135" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <!-- Head -->
+  <circle cx="400" cy="180" r="36" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <!-- Antennae -->
+  <path d="M385,148 Q355,85 320,95" fill="none" stroke="#111827" stroke-width="8" stroke-linecap="round"/>
+  <path d="M415,148 Q445,85 480,95" fill="none" stroke="#111827" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="316" cy="95" r="10" fill="#ffffff" stroke="#111827" stroke-width="7"/>
+  <circle cx="484" cy="95" r="10" fill="#ffffff" stroke="#111827" stroke-width="7"/>
+</svg>

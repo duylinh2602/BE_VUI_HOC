@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <rect width="800" height="600" fill="#ffffff"/>
+  <!-- Roof -->
+  <polygon points="400,70 150,270 650,270" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Chimney -->
+  <rect x="520" y="105" width="60" height="105" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- House body -->
+  <rect x="200" y="270" width="400" height="255" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Door -->
+  <rect x="355" y="370" width="90" height="155" rx="12" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <circle cx="425" cy="450" r="9" fill="#ffffff" stroke="#111827" stroke-width="6"/>
+  <!-- Left Window -->
+  <rect x="240" y="325" width="80" height="80" rx="8" fill="#ffffff" stroke="#111827" stroke-width="9"/>
+  <line x1="280" y1="325" x2="280" y2="405" stroke="#111827" stroke-width="8"/>
+  <line x1="240" y1="365" x2="320" y2="365" stroke="#111827" stroke-width="8"/>
+  <!-- Right Window -->
+  <rect x="480" y="325" width="80" height="80" rx="8" fill="#ffffff" stroke="#111827" stroke-width="9"/>
+  <line x1="520" y1="325" x2="520" y2="405" stroke="#111827" stroke-width="8"/>
+  <line x1="480" y1="365" x2="560" y2="365" stroke="#111827" stroke-width="8"/>
+  <!-- Sun -->
+  <circle cx="110" cy="105" r="46" fill="#ffffff" stroke="#111827" stroke-width="9"/>
+  <!-- Ground -->
+  <line x1="60" y1="525" x2="740" y2="525" stroke="#111827" stroke-width="10" stroke-linecap="round"/>
+</svg>

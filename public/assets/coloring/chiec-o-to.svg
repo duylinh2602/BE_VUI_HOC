@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <rect width="800" height="600" fill="#ffffff"/>
+  <!-- Car cabin -->
+  <path d="M210,275 L275,155 L525,155 L595,275 Z" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Windows -->
+  <polygon points="285,180 390,180 390,260 245,260" fill="#ffffff" stroke="#111827" stroke-width="8" stroke-linejoin="round"/>
+  <polygon points="415,180 515,180 560,260 415,260" fill="#ffffff" stroke="#111827" stroke-width="8" stroke-linejoin="round"/>
+  <!-- Car body -->
+  <rect x="115" y="275" width="570" height="145" rx="42" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <!-- Headlight & Tail light -->
+  <rect x="118" y="315" width="38" height="45" rx="12" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <rect x="644" y="315" width="38" height="45" rx="12" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <!-- Door line -->
+  <line x1="400" y1="275" x2="400" y2="420" stroke="#111827" stroke-width="8"/>
+  <!-- Left wheel -->
+  <circle cx="245" cy="435" r="62" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <circle cx="245" cy="435" r="28" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <!-- Right wheel -->
+  <circle cx="555" cy="435" r="62" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <circle cx="555" cy="435" r="28" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+</svg>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <rect width="800" height="600" fill="#ffffff"/>
+  <!-- Tail fin -->
+  <polygon points="560,300 715,175 680,300 715,425" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Top fin -->
+  <path d="M310,175 Q395,70 465,175 Z" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Bottom fin -->
+  <path d="M340,425 Q400,505 450,420 Z" fill="#ffffff" stroke="#111827" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Fish Body -->
+  <ellipse cx="365" cy="300" rx="220" ry="135" fill="#ffffff" stroke="#111827" stroke-width="10"/>
+  <!-- Head divider -->
+  <path d="M275,180 Q320,300 275,420" fill="none" stroke="#111827" stroke-width="10" stroke-linecap="round"/>
+  <!-- Stripes -->
+  <path d="M385,168 Q425,300 385,432" fill="none" stroke="#111827" stroke-width="10" stroke-linecap="round"/>
+  <path d="M475,185 Q505,300 475,415" fill="none" stroke="#111827" stroke-width="10" stroke-linecap="round"/>
+  <!-- Eye -->
+  <circle cx="215" cy="265" r="24" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <circle cx="210" cy="265" r="9" fill="#111827"/>
+  <!-- Smile -->
+  <path d="M165,335 Q200,360 235,335" fill="none" stroke="#111827" stroke-width="8" stroke-linecap="round"/>
+  <!-- Bubbles -->
+  <circle cx="105" cy="215" r="22" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+  <circle cx="80" cy="140" r="16" fill="#ffffff" stroke="#111827" stroke-width="8"/>
+</svg>
