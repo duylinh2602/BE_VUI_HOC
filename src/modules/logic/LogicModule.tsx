@@ -1,13 +1,11 @@
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Check, HelpCircle } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameShell } from '../../components/ui/GameShell';
+import { NormalizedItemCard } from '../../components/ui/NormalizedItemCard';
 import { audioEngine } from '../../core/audioEngine';
-import {
-  pickDistractors,
-  pickNonRepeating,
-  shuffleArray,
-} from '../../core/gameUtils';
+import { pickDistractors, shuffleArray } from '../../core/gameUtils';
+import { SmartDeck } from '../../core/smartDeck';
 import type { Level } from '../../core/types';
 import { ASSET_MANIFEST, type AssetManifestEntry } from '../../data/assetManifest';
 import {
@@ -76,14 +74,79 @@ interface RelatedPairsRound {
   rightShuffled: ReadonlyArray<RelatedPairSpec>;
 }
 
-function buildRelatedPairsRound(lastSig: string | null): RelatedPairsRound {
-  const combos = [
-    [0, 1, 2],
-    [3, 4, 5],
-    [0, 3, 5],
-    [1, 2, 4],
-  ];
-  const picked = pickNonRepeating(combos, lastSig, (c) => c.join('-'));
+interface SizeOrderRound {
+  signature: string;
+  item: AssetManifestEntry;
+  shuffledSizes: ReadonlyArray<'small' | 'medium' | 'large'>;
+}
+
+const SIZE_ORDER_POOL: ReadonlyArray<string> = [
+  'con-gau',
+  'con-voi',
+  'con-meo',
+  'qua-tao',
+  'ngoi-nha',
+  'o-to',
+];
+
+interface JigsawRound {
+  signature: string;
+  item: AssetManifestEntry;
+  piecesOrder: number[];
+}
+
+const JIGSAW_POOL: ReadonlyArray<string> = [
+  'con-meo',
+  'o-to',
+  'tau-hoa',
+  'con-buom',
+  'ngoi-nha',
+  'cau-vong',
+  'con-voi',
+];
+
+interface LogicDecks {
+  pairs: SmartDeck<readonly number[]>;
+  sizeOrder: SmartDeck<string>;
+  jigsaw: SmartDeck<string>;
+  shadow: SmartDeck<string>;
+  oddGroup: SmartDeck<ClassificationGroup>;
+  sortPair: SmartDeck<readonly [number, number]>;
+  patternItem: SmartDeck<string>;
+}
+
+function createLogicDecks(): LogicDecks {
+  return {
+    pairs: new SmartDeck<readonly number[]>(
+      [
+        [0, 1, 2],
+        [3, 4, 5],
+        [0, 3, 5],
+        [1, 2, 4],
+      ],
+      { getId: (c) => c.join('-') },
+    ),
+    sizeOrder: new SmartDeck<string>(SIZE_ORDER_POOL, { getId: (id) => id }),
+    jigsaw: new SmartDeck<string>(JIGSAW_POOL, { getId: (id) => id }),
+    shadow: new SmartDeck<string>(SHADOW_MATCH_POOL, { getId: (id) => id }),
+    oddGroup: new SmartDeck<ClassificationGroup>(CLASSIFICATION_GROUPS, {
+      getId: (g) => g.id,
+    }),
+    sortPair: new SmartDeck<readonly [number, number]>(
+      [
+        [0, 1],
+        [2, 3],
+        [0, 2],
+        [1, 3],
+      ],
+      { getId: ([a, b]) => `${a}-${b}` },
+    ),
+    patternItem: new SmartDeck<string>(PATTERN_ITEM_POOL, { getId: (id) => id }),
+  };
+}
+
+function buildRelatedPairsRound(deck: SmartDeck<readonly number[]>): RelatedPairsRound {
+  const picked = deck.next();
   const pairs = picked.map((idx) => RELATED_PAIRS[idx]);
   return {
     signature: picked.join('-'),
@@ -92,16 +155,8 @@ function buildRelatedPairsRound(lastSig: string | null): RelatedPairsRound {
   };
 }
 
-interface SizeOrderRound {
-  signature: string;
-  item: AssetManifestEntry;
-  shuffledSizes: ReadonlyArray<'small' | 'medium' | 'large'>;
-}
-
-const SIZE_ORDER_POOL = ['con-gau', 'con-voi', 'con-meo', 'qua-tao', 'ngoi-nha', 'o-to'] as const;
-
-function buildSizeOrderRound(lastSig: string | null): SizeOrderRound {
-  const id = pickNonRepeating(SIZE_ORDER_POOL, lastSig, (x) => x);
+function buildSizeOrderRound(deck: SmartDeck<string>): SizeOrderRound {
+  const id = deck.next();
   return {
     signature: id,
     item: resolveEntry(id),
@@ -109,16 +164,8 @@ function buildSizeOrderRound(lastSig: string | null): SizeOrderRound {
   };
 }
 
-interface JigsawRound {
-  signature: string;
-  item: AssetManifestEntry;
-  piecesOrder: number[];
-}
-
-const JIGSAW_POOL = ['con-meo', 'o-to', 'tau-hoa', 'con-buom', 'ngoi-nha', 'cau-vong', 'con-voi'] as const;
-
-function buildJigsawRound(lastSig: string | null): JigsawRound {
-  const id = pickNonRepeating(JIGSAW_POOL, lastSig, (x) => x);
+function buildJigsawRound(deck: SmartDeck<string>): JigsawRound {
+  const id = deck.next();
   return {
     signature: id,
     item: resolveEntry(id),
@@ -137,16 +184,16 @@ function resolveEntry(id: string): AssetManifestEntry {
   return ASSET_MANIFEST[id] ?? ASSET_MANIFEST['con-meo'];
 }
 
-function buildShadowRound(lastSig: string | null): ShadowRound {
-  const anchor = pickNonRepeating(SHADOW_MATCH_POOL, lastSig, (id) => id);
+function buildShadowRound(deck: SmartDeck<string>): ShadowRound {
+  const anchor = deck.next();
   const others = pickDistractors(SHADOW_MATCH_POOL, anchor, 2, (id) => id);
   const targets = shuffleArray([anchor, ...others]).map(resolveEntry);
   const pieces = shuffleArray(targets);
   return { signature: anchor, targets, pieces };
 }
 
-function buildOddOneOutRound(lastSig: string | null): OddOneOutRound {
-  const mainGroup = pickNonRepeating(CLASSIFICATION_GROUPS, lastSig, (g) => g.id);
+function buildOddOneOutRound(deck: SmartDeck<ClassificationGroup>): OddOneOutRound {
+  const mainGroup = deck.next();
   const otherGroups = CLASSIFICATION_GROUPS.filter((g) => g.id !== mainGroup.id);
   const oddGroup = otherGroups[Math.floor(Math.random() * otherGroups.length)];
 
@@ -162,14 +209,8 @@ function buildOddOneOutRound(lastSig: string | null): OddOneOutRound {
   };
 }
 
-function buildSortRound(lastSig: string | null): SortRound {
-  const pairs: ReadonlyArray<readonly [number, number]> = [
-    [0, 1],
-    [2, 3],
-    [0, 2],
-    [1, 3],
-  ];
-  const pickedPair = pickNonRepeating(pairs, lastSig, ([a, b]) => `${a}-${b}`);
+function buildSortRound(deck: SmartDeck<readonly [number, number]>): SortRound {
+  const pickedPair = deck.next();
   const leftGroup = CLASSIFICATION_GROUPS[pickedPair[0]];
   const rightGroup = CLASSIFICATION_GROUPS[pickedPair[1]];
 
@@ -188,8 +229,8 @@ function buildSortRound(lastSig: string | null): SortRound {
   };
 }
 
-function buildPatternRound(lastSig: string | null): PatternRound {
-  const aId = pickNonRepeating(PATTERN_ITEM_POOL, lastSig, (id) => id);
+function buildPatternRound(deck: SmartDeck<string>): PatternRound {
+  const aId = deck.next();
   const [bId, cId] = pickDistractors(PATTERN_ITEM_POOL, aId, 2, (id) => id);
 
   const a = resolveEntry(aId);
@@ -218,8 +259,9 @@ export function LogicModule({
   onEarnStar,
   onBackHome,
 }: LogicModuleProps) {
+  const [logicDecks] = useState(createLogicDecks);
   const [shadowRound, setShadowRound] = useState<ShadowRound>(() =>
-    buildShadowRound(null),
+    buildShadowRound(logicDecks.shadow),
   );
   const [matchedIds, setMatchedIds] = useState<string[]>([]);
   const [selectedPieceId, setSelectedPieceId] = useState<string | null>(null);
@@ -234,20 +276,22 @@ export function LogicModule({
 
   const [level1Mode, setLevel1Mode] = useState<'shadow' | 'pairs'>('shadow');
   const [pairsRound, setPairsRound] = useState<RelatedPairsRound>(() =>
-    buildRelatedPairsRound(null),
+    buildRelatedPairsRound(logicDecks.pairs),
   );
   const [matchedPairIds, setMatchedPairIds] = useState<string[]>([]);
   const [selectedLeftPairId, setSelectedLeftPairId] = useState<string | null>(null);
 
   const [level2Mode, setLevel2Mode] = useState<'odd' | 'sort' | 'size'>('odd');
   const [oddRound, setOddRound] = useState<OddOneOutRound>(() =>
-    buildOddOneOutRound(null),
+    buildOddOneOutRound(logicDecks.oddGroup),
   );
-  const [sortRound, setSortRound] = useState<SortRound>(() => buildSortRound(null));
+  const [sortRound, setSortRound] = useState<SortRound>(() =>
+    buildSortRound(logicDecks.sortPair),
+  );
   const [sortedIds, setSortedIds] = useState<string[]>([]);
   const [selectedSortId, setSelectedSortId] = useState<string | null>(null);
   const [sizeRound, setSizeRound] = useState<SizeOrderRound>(() =>
-    buildSizeOrderRound(null),
+    buildSizeOrderRound(logicDecks.sizeOrder),
   );
   const [sizeSlots, setSizeSlots] = useState<Record<'small' | 'medium' | 'large', boolean>>({
     small: false,
@@ -269,13 +313,13 @@ export function LogicModule({
 
   const [level3Mode, setLevel3Mode] = useState<'pattern' | 'jigsaw'>('pattern');
   const [patternRound, setPatternRound] = useState<PatternRound>(() =>
-    buildPatternRound(null),
+    buildPatternRound(logicDecks.patternItem),
   );
   const [patternSolved, setPatternSolved] = useState(false);
   const [patternStreak, setPatternStreak] = useState(0);
 
   const [jigsawRound, setJigsawRound] = useState<JigsawRound>(() =>
-    buildJigsawRound(null),
+    buildJigsawRound(logicDecks.jigsaw),
   );
   const [jigsawPlaced, setJigsawPlaced] = useState<number[]>([]);
   const [selectedJigsawPiece, setSelectedJigsawPiece] = useState<number | null>(null);
@@ -347,7 +391,7 @@ export function LogicModule({
       window.setTimeout(() => {
         onEarnStar(1);
         setMatchedIds([]);
-        setShadowRound((prev) => buildShadowRound(prev.signature));
+        setShadowRound(buildShadowRound(logicDecks.shadow));
       }, 650);
     }
   };
@@ -418,7 +462,7 @@ export function LogicModule({
       audioEngine.playSfx('sfx/correct');
       onEarnStar(1);
       window.setTimeout(() => {
-        setOddRound((prev) => buildOddOneOutRound(prev.signature));
+        setOddRound(buildOddOneOutRound(logicDecks.oddGroup));
         oddLockRef.current = false;
       }, 650);
       return;
@@ -446,7 +490,7 @@ export function LogicModule({
       window.setTimeout(() => {
         onEarnStar(1);
         setSortedIds([]);
-        setSortRound((prev) => buildSortRound(prev.signature));
+        setSortRound(buildSortRound(logicDecks.sortPair));
       }, 650);
     }
   };
@@ -513,7 +557,7 @@ export function LogicModule({
       }
       window.setTimeout(() => {
         setPatternSolved(false);
-        setPatternRound((prev) => buildPatternRound(prev.signature));
+        setPatternRound(buildPatternRound(logicDecks.patternItem));
         patternLockRef.current = false;
       }, 750);
       return;
@@ -534,7 +578,7 @@ export function LogicModule({
         window.setTimeout(() => {
           onEarnStar(1);
           setMatchedPairIds([]);
-          setPairsRound((prev) => buildRelatedPairsRound(prev.signature));
+          setPairsRound(buildRelatedPairsRound(logicDecks.pairs));
         }, 1200);
       }
     } else {
@@ -557,7 +601,7 @@ export function LogicModule({
         window.setTimeout(() => {
           onEarnStar(1);
           setSizeSlots({ small: false, medium: false, large: false });
-          setSizeRound((prev) => buildSizeOrderRound(prev.signature));
+          setSizeRound(buildSizeOrderRound(logicDecks.sizeOrder));
         }, 700);
       }
     } else {
@@ -578,7 +622,7 @@ export function LogicModule({
         window.setTimeout(() => {
           onEarnStar(1);
           setJigsawPlaced([]);
-          setJigsawRound((prev) => buildJigsawRound(prev.signature));
+          setJigsawRound(buildJigsawRound(logicDecks.jigsaw));
         }, 1050);
       }
     } else {
@@ -730,17 +774,25 @@ export function LogicModule({
                 Chạm 1 hình hàng trên rồi chạm hình bạn thân ở hàng dưới nhé!
               </p>
 
-              <div className="flex min-h-0 w-full flex-1 items-center justify-center gap-4 md:gap-8">
+              <div className="grid w-full max-w-2xl flex-1 grid-cols-3 place-items-center gap-3 md:gap-6">
                 {pairsRound.pairs.map((pair) => {
                   const leftEntry = resolveEntry(pair.leftId);
                   const matched = matchedPairIds.includes(pair.id);
                   const selected = selectedLeftPairId === pair.id;
                   return (
-                    <motion.button
+                    <NormalizedItemCard
                       key={`left-${pair.id}`}
-                      type="button"
+                      imagePath={leftEntry.imagePath}
+                      label={leftEntry.word}
                       disabled={matched}
-                      whileTap={{ scale: 0.94 }}
+                      state={matched ? 'correct' : selected ? 'selected' : 'default'}
+                      badge={
+                        matched ? (
+                          <span className="absolute -top-2 -right-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white">
+                            <Check className="h-3.5 w-3.5" />
+                          </span>
+                        ) : undefined
+                      }
                       onClick={() => {
                         audioEngine.playSfx('sfx/click');
                         void audioEngine.playVoice(`items/${pair.leftId}`);
@@ -748,46 +800,33 @@ export function LogicModule({
                           curr === pair.id ? null : pair.id,
                         );
                       }}
-                      className={`relative flex aspect-square h-[min(26dvh,112px)] flex-col items-center justify-center rounded-3xl border-4 p-2 shadow-md transition ${
-                        matched
-                          ? 'border-emerald-400 bg-emerald-50 opacity-75'
-                          : selected
-                            ? 'border-amber-400 bg-amber-50 ring-4 ring-amber-300'
-                            : 'border-white bg-white'
-                      }`}
-                    >
-                      <img
-                        src={leftEntry.imagePath}
-                        alt={leftEntry.word}
-                        className="min-h-0 flex-1 max-h-full w-auto object-contain"
-                      />
-                      <span className="mt-0.5 shrink-0 truncate text-[11px] font-extrabold text-slate-700 md:text-xs">
-                        {leftEntry.word}
-                      </span>
-                      {matched && (
-                        <span className="absolute -top-2 -right-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white">
-                          <Check className="h-3.5 w-3.5" />
-                        </span>
-                      )}
-                    </motion.button>
+                      className="h-[min(27dvh,140px)] w-full"
+                    />
                   );
                 })}
               </div>
 
-              <div className="flex min-h-0 w-full flex-1 items-center justify-center gap-4 md:gap-8">
+              <div className="grid w-full max-w-2xl flex-1 grid-cols-3 place-items-center gap-3 md:gap-6">
                 {pairsRound.rightShuffled.map((pair) => {
                   const rightEntry = resolveEntry(pair.rightId);
                   const matched = matchedPairIds.includes(pair.id);
                   return (
-                    <motion.button
+                    <NormalizedItemCard
                       key={`right-${pair.id}`}
-                      type="button"
+                      imagePath={rightEntry.imagePath}
+                      label={rightEntry.word}
                       disabled={matched}
-                      whileTap={{ scale: 0.94 }}
-                      animate={
-                        shakeId === `right-${pair.id}`
-                          ? { x: [0, -10, 10, -8, 8, 0] }
-                          : { x: 0 }
+                      state={
+                        matched
+                          ? 'correct'
+                          : shakeId === `right-${pair.id}`
+                            ? 'wrong'
+                            : 'default'
+                      }
+                      colorClass={
+                        !matched && selectedLeftPairId
+                          ? 'border-dashed border-teal-400 bg-teal-50/70'
+                          : undefined
                       }
                       onClick={() => {
                         if (selectedLeftPairId) {
@@ -796,23 +835,8 @@ export function LogicModule({
                           void audioEngine.playVoice(`items/${pair.rightId}`);
                         }
                       }}
-                      className={`relative flex aspect-square h-[min(26dvh,112px)] flex-col items-center justify-center rounded-3xl border-4 p-2 shadow-md transition ${
-                        matched
-                          ? 'border-emerald-400 bg-emerald-50 opacity-75'
-                          : selectedLeftPairId
-                            ? 'border-dashed border-teal-400 bg-teal-50/70'
-                            : 'border-white bg-white'
-                      }`}
-                    >
-                      <img
-                        src={rightEntry.imagePath}
-                        alt={rightEntry.word}
-                        className="min-h-0 flex-1 max-h-full w-auto object-contain"
-                      />
-                      <span className="mt-0.5 shrink-0 truncate text-[11px] font-extrabold text-slate-700 md:text-xs">
-                        {rightEntry.word}
-                      </span>
-                    </motion.button>
+                      className="h-[min(27dvh,140px)] w-full"
+                    />
                   );
                 })}
               </div>
@@ -870,35 +894,33 @@ export function LogicModule({
           </div>
 
           {level2Mode === 'odd' && (
-            <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-3">
-              <p className="shrink-0 text-center text-sm font-extrabold text-emerald-900 md:text-xl">
-                Có 3 hình thuộc nhóm “{oddRound.groupLabel}”. Hình nào KHÁC BIỆT?
-              </p>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`odd-${oddRound.signature}-${oddRound.oddId}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22 }}
+                className="flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-3"
+              >
+                <p className="shrink-0 text-center text-sm font-extrabold text-emerald-900 md:text-xl">
+                  Có 3 hình thuộc nhóm “{oddRound.groupLabel}”. Hình nào KHÁC BIỆT?
+                </p>
 
-              <div className="grid min-h-0 w-full flex-1 max-h-[54dvh] grid-cols-4 gap-2.5 md:gap-5">
-                {oddRound.items.map((item) => (
-                  <motion.button
-                    key={item.id}
-                    type="button"
-                    whileTap={{ scale: 0.93 }}
-                    animate={
-                      shakeId === item.id ? { x: [0, -10, 10, -8, 8, 0] } : { x: 0 }
-                    }
-                    onClick={() => handlePickOdd(item.id)}
-                    className="flex min-h-0 flex-col items-center justify-center rounded-3xl border-4 border-white bg-white p-2 shadow-lg hover:border-emerald-300 md:p-4"
-                  >
-                    <img
-                      src={item.imagePath}
-                      alt={item.word}
-                      className="min-h-0 flex-1 max-h-[26dvh] w-auto object-contain"
+                <div className="grid min-h-0 w-full flex-1 max-h-[54dvh] grid-cols-4 gap-2.5 md:gap-5">
+                  {oddRound.items.map((item) => (
+                    <NormalizedItemCard
+                      key={item.id}
+                      imagePath={item.imagePath}
+                      label={item.word}
+                      state={shakeId === item.id ? 'wrong' : 'default'}
+                      onClick={() => handlePickOdd(item.id)}
+                      className="h-full"
                     />
-                    <span className="mt-1 shrink-0 truncate text-xs font-extrabold text-slate-800 md:text-base">
-                      {item.word}
-                    </span>
-                  </motion.button>
-                ))}
-              </div>
-            </div>
+                  ))}
+                </div>
+              </motion.div>
+            </AnimatePresence>
           )}
 
           {level2Mode === 'sort' && (
@@ -1171,27 +1193,22 @@ export function LogicModule({
             </div>
           </div>
 
-          <div className="flex h-[min(30dvh,128px)] shrink-0 items-center justify-center gap-4">
+          <div className="mx-auto grid h-[min(30dvh,152px)] w-full max-w-2xl shrink-0 grid-cols-3 gap-3 md:gap-5">
             {patternRound.options.map((opt) => (
-              <motion.button
+              <NormalizedItemCard
                 key={opt.id}
-                type="button"
-                whileTap={{ scale: 0.92 }}
-                animate={
-                  shakeId === opt.id ? { x: [0, -10, 10, -8, 8, 0] } : { x: 0 }
+                imagePath={opt.imagePath}
+                label={opt.word}
+                state={
+                  patternSolved && opt.id === patternRound.answer.id
+                    ? 'correct'
+                    : shakeId === opt.id
+                      ? 'wrong'
+                      : 'default'
                 }
                 onClick={() => handlePickPattern(opt)}
-                className="flex aspect-square h-full flex-col items-center justify-center rounded-3xl border-4 border-white bg-white p-2 shadow-lg hover:border-emerald-300"
-              >
-                <img
-                  src={opt.imagePath}
-                  alt={opt.word}
-                  className="min-h-0 flex-1 max-h-full w-auto object-contain"
-                />
-                <span className="mt-0.5 shrink-0 truncate text-xs font-extrabold text-slate-700 md:text-sm">
-                  {opt.word}
-                </span>
-              </motion.button>
+                className="h-full w-full"
+              />
             ))}
           </div>
             </>

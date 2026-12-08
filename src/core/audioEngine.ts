@@ -2,7 +2,10 @@ import { Howl, Howler } from 'howler';
 import { AUDIO_MANIFEST } from '../data/audioManifest';
 import type { AudioKey, SfxKey, VoiceKey } from './types';
 
-const DEFAULT_SEQUENCE_GAP_MS = 150;
+const DEFAULT_SEQUENCE_GAP_MS = 200;
+const FALLBACK_END_BUFFER_MS = 800;
+const LOADING_SAFETY_TIMEOUT_MS = 15000;
+
 const PRAISE_KEYS: ReadonlyArray<VoiceKey> = [
   'praises/praise-01',
   'praises/praise-02',
@@ -37,18 +40,21 @@ export function resolveAudioPath(key: AudioKey | string): string {
 
 /**
  * Dual-channel offline AudioEngine singleton powered by Howler.js:
- * - `voice` channel: strictly single-active (stops previous voice immediately on new playback)
+ * - `voice` channel: strictly single-active with `playbackSessionId` cancellation
  * - `sfx` channel: concurrent UI sound effects without interrupting voiceover
- * - Publishes speaking state so UI Speaker buttons animate while Gấu Con is talking
+ * - `playVoiceAsync` / `playSequenceAsync`: reliably resolve on `onend`,
+ *   duration fallback timeout (for Android WebView quirks), or immediately on `stopVoice()`
  */
 export class AudioEngine {
   private static instance: AudioEngine | null = null;
 
   private readonly howlCache = new Map<string, Howl>();
   private readonly speakingListeners = new Set<SpeakingListener>();
+  private readonly pendingAbortCallbacks = new Set<() => void>();
+
   private activeVoiceHowl: Howl | null = null;
   private activeVoiceId: number | null = null;
-  private sequenceToken = 0;
+  private playbackSessionId = 0;
   private autoNarrateTimer: number | null = null;
   private muted = false;
   private voiceVolume = 1;
@@ -64,6 +70,14 @@ export class AudioEngine {
       AudioEngine.instance = new AudioEngine();
     }
     return AudioEngine.instance;
+  }
+
+  /**
+   * Monotonically increasing session ID bumped on every new voice or `stopVoice()`/`stopAll()`.
+   * Callers compare captured ID vs `getPlaybackSessionId()` before acting after an `await`.
+   */
+  public getPlaybackSessionId(): number {
+    return this.playbackSessionId;
   }
 
   public isSpeaking(): boolean {
@@ -172,24 +186,43 @@ export class AudioEngine {
     }
   }
 
+  private flushPendingAborts(): void {
+    const callbacks = Array.from(this.pendingAbortCallbacks);
+    this.pendingAbortCallbacks.clear();
+    for (const cb of callbacks) {
+      cb();
+    }
+  }
+
   /**
-   * Stops any scheduled or currently playing voiceover and cancels active sequences.
+   * Stops any scheduled or currently playing voiceover, increments `playbackSessionId`,
+   * and immediately resolves any awaiting `playVoiceAsync` / `playSequenceAsync` promises.
    */
   public stopVoice(): void {
     if (this.autoNarrateTimer !== null && typeof window !== 'undefined') {
       window.clearTimeout(this.autoNarrateTimer);
       this.autoNarrateTimer = null;
     }
-    this.sequenceToken += 1;
-    if (this.activeVoiceHowl) {
-      if (this.activeVoiceId !== null) {
-        this.activeVoiceHowl.stop(this.activeVoiceId);
-      } else {
-        this.activeVoiceHowl.stop();
+    this.playbackSessionId += 1;
+
+    const howl = this.activeVoiceHowl;
+    const voiceId = this.activeVoiceId;
+    this.activeVoiceHowl = null;
+    this.activeVoiceId = null;
+
+    if (howl) {
+      try {
+        if (voiceId !== null) {
+          howl.stop(voiceId);
+        } else {
+          howl.stop();
+        }
+      } catch {
+        // ignore Howl stop edge errors
       }
-      this.activeVoiceHowl = null;
-      this.activeVoiceId = null;
     }
+
+    this.flushPendingAborts();
     this.setSpeaking(false);
   }
 
@@ -210,9 +243,9 @@ export class AudioEngine {
     this.autoNarrateTimer = window.setTimeout(() => {
       this.autoNarrateTimer = null;
       if (list.length === 1) {
-        void this.playVoice(list[0]);
+        void this.playVoiceAsync(list[0]);
       } else if (list.length > 1) {
-        void this.playSequence(list);
+        void this.playSequenceAsync(list);
       }
     }, delayMs);
 
@@ -221,50 +254,86 @@ export class AudioEngine {
         window.clearTimeout(this.autoNarrateTimer);
         this.autoNarrateTimer = null;
       }
+      this.stopVoice();
     };
   }
 
-  public playVoice(key: VoiceKey | string, volume = this.voiceVolume): Promise<void> {
+  /**
+   * Plays a single voiceover MP3 and resolves only when `onend` fires,
+   * the duration fallback timeout elapses, or `stopVoice()` interrupts playback.
+   */
+  public playVoiceAsync(
+    key: VoiceKey | string,
+    volume = this.voiceVolume,
+  ): Promise<void> {
     this.stopVoice();
-    const token = this.sequenceToken;
-    return this.playVoiceInternal(key, volume, token);
+    const expectedSession = this.playbackSessionId;
+    return this.playVoiceInternal(key, volume, expectedSession, false);
   }
 
-  public async playSequence(
+  public playVoice(
+    key: VoiceKey | string,
+    volume = this.voiceVolume,
+  ): Promise<void> {
+    return this.playVoiceAsync(key, volume);
+  }
+
+  /**
+   * Plays voice keys sequentially with `gapMs` silence between clips.
+   * Immediately aborts remaining clips if `playbackSessionId` changes (`stopVoice()`, screen leave, etc.).
+   */
+  public async playSequenceAsync(
     keys: ReadonlyArray<VoiceKey | string>,
     gapMs = DEFAULT_SEQUENCE_GAP_MS,
     volume = this.voiceVolume,
   ): Promise<void> {
     this.stopVoice();
-    const token = this.sequenceToken;
+    const expectedSession = this.playbackSessionId;
+    if (keys.length === 0 || this.muted) {
+      return;
+    }
+
     this.setSpeaking(true);
 
     try {
       for (let i = 0; i < keys.length; i += 1) {
-        if (token !== this.sequenceToken) {
+        if (expectedSession !== this.playbackSessionId) {
           return;
         }
 
-        await this.playVoiceInternal(keys[i], volume, token, true);
+        await this.playVoiceInternal(keys[i], volume, expectedSession, true);
 
-        if (token !== this.sequenceToken) {
+        if (expectedSession !== this.playbackSessionId) {
           return;
         }
 
         if (i < keys.length - 1 && gapMs > 0) {
-          await this.delay(gapMs);
+          await this.delayWithSession(gapMs, expectedSession);
         }
       }
     } finally {
-      if (token === this.sequenceToken) {
+      if (expectedSession === this.playbackSessionId) {
         this.setSpeaking(false);
       }
     }
   }
 
+  public playSequence(
+    keys: ReadonlyArray<VoiceKey | string>,
+    gapMs = DEFAULT_SEQUENCE_GAP_MS,
+    volume = this.voiceVolume,
+  ): Promise<void> {
+    return this.playSequenceAsync(keys, gapMs, volume);
+  }
+
   public playRandomPraise(volume = this.voiceVolume): Promise<void> {
     const idx = Math.floor(Math.random() * PRAISE_KEYS.length);
-    return this.playVoice(PRAISE_KEYS[idx], volume);
+    return this.playVoiceAsync(PRAISE_KEYS[idx], volume);
+  }
+
+  public getRandomPraiseKey(): VoiceKey {
+    const idx = Math.floor(Math.random() * PRAISE_KEYS.length);
+    return PRAISE_KEYS[idx];
   }
 
   public playSfx(key: SfxKey | string, volume = this.sfxVolume): number | null {
@@ -293,7 +362,7 @@ export class AudioEngine {
       this.playSfx(key, volume);
       return;
     }
-    void this.playVoice(key, volume);
+    void this.playVoiceAsync(key, volume);
   }
 
   public stopAll(): void {
@@ -301,9 +370,10 @@ export class AudioEngine {
       window.clearTimeout(this.autoNarrateTimer);
       this.autoNarrateTimer = null;
     }
-    this.sequenceToken += 1;
+    this.playbackSessionId += 1;
     this.activeVoiceHowl = null;
     this.activeVoiceId = null;
+    this.flushPendingAborts();
     this.setSpeaking(false);
     Howler.stop();
   }
@@ -312,7 +382,7 @@ export class AudioEngine {
     this.muted = muted;
     Howler.mute(muted);
     if (muted) {
-      this.setSpeaking(false);
+      this.stopVoice();
     }
   }
 
@@ -342,18 +412,18 @@ export class AudioEngine {
   private playVoiceInternal(
     key: string,
     volume: number,
-    expectedToken: number,
+    expectedSession: number,
     keepSpeakingFlag = false,
   ): Promise<void> {
     this.unlockAudio();
 
-    if (this.muted || expectedToken !== this.sequenceToken) {
+    if (this.muted || expectedSession !== this.playbackSessionId) {
       return Promise.resolve();
     }
 
     const howl = this.getOrCreateHowl(key);
     if (!howl) {
-      if (!keepSpeakingFlag) {
+      if (!keepSpeakingFlag && expectedSession === this.playbackSessionId) {
         this.setSpeaking(false);
       }
       return Promise.resolve();
@@ -361,49 +431,89 @@ export class AudioEngine {
 
     return new Promise((resolve) => {
       let settled = false;
+      let fallbackTimer: number | null = null;
+      let soundId: number | null = null;
+
+      const clearFallback = () => {
+        if (fallbackTimer !== null && typeof window !== 'undefined') {
+          window.clearTimeout(fallbackTimer);
+          fallbackTimer = null;
+        }
+      };
+
       const finish = () => {
         if (settled) {
           return;
         }
         settled = true;
-        howl.off('end', onEnd, id);
-        howl.off('stop', onStop, id);
-        howl.off('loaderror', onError, id);
-        howl.off('playerror', onError, id);
-        if (this.activeVoiceId === id) {
+        clearFallback();
+        this.pendingAbortCallbacks.delete(finish);
+
+        if (soundId !== null) {
+          howl.off('end', onEnd, soundId);
+          howl.off('stop', onStop, soundId);
+          howl.off('play', armDurationFallback, soundId);
+          howl.off('loaderror', onError, soundId);
+          howl.off('playerror', onError, soundId);
+        }
+        howl.off('load', armDurationFallback);
+
+        if (soundId !== null && this.activeVoiceId === soundId) {
           this.activeVoiceHowl = null;
           this.activeVoiceId = null;
         }
-        if (!keepSpeakingFlag && expectedToken === this.sequenceToken) {
+        if (!keepSpeakingFlag && expectedSession === this.playbackSessionId) {
           this.setSpeaking(false);
         }
         resolve();
       };
 
+      const armDurationFallback = () => {
+        if (settled || typeof window === 'undefined') {
+          return;
+        }
+        clearFallback();
+        const durSec = howl.duration();
+        const timeoutMs =
+          durSec > 0
+            ? Math.ceil(durSec * 1000) + FALLBACK_END_BUFFER_MS
+            : LOADING_SAFETY_TIMEOUT_MS;
+        fallbackTimer = window.setTimeout(finish, timeoutMs);
+      };
+
       const onEnd = () => finish();
       const onStop = () => finish();
-      const onError = (_soundId: number, err: unknown) => {
+      const onError = (_id: number, err: unknown) => {
         console.warn(`[AudioEngine] Voice playback warning for key "${key}":`, err);
         finish();
       };
 
+      this.pendingAbortCallbacks.add(finish);
       this.setSpeaking(true);
       howl.volume(volume);
-      const id = howl.play();
+      soundId = howl.play();
 
-      if (expectedToken !== this.sequenceToken) {
-        howl.stop(id);
-        resolve();
+      if (expectedSession !== this.playbackSessionId) {
+        howl.stop(soundId);
+        finish();
         return;
       }
 
       this.activeVoiceHowl = howl;
-      this.activeVoiceId = id;
+      this.activeVoiceId = soundId;
 
-      howl.on('end', onEnd, id);
-      howl.on('stop', onStop, id);
-      howl.on('loaderror', onError, id);
-      howl.on('playerror', onError, id);
+      howl.on('end', onEnd, soundId);
+      howl.on('stop', onStop, soundId);
+      howl.once('play', armDurationFallback, soundId);
+      howl.on('loaderror', onError, soundId);
+      howl.on('playerror', onError, soundId);
+
+      if (howl.state() === 'loaded' && howl.duration() > 0) {
+        armDurationFallback();
+      } else {
+        armDurationFallback();
+        howl.once('load', armDurationFallback);
+      }
     });
   }
 
@@ -436,9 +546,22 @@ export class AudioEngine {
     return howl;
   }
 
-  private delay(ms: number): Promise<void> {
+  private delayWithSession(ms: number, expectedSession: number): Promise<void> {
     return new Promise((resolve) => {
-      window.setTimeout(resolve, ms);
+      if (expectedSession !== this.playbackSessionId || typeof window === 'undefined') {
+        resolve();
+        return;
+      }
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        window.clearTimeout(timer);
+        this.pendingAbortCallbacks.delete(finish);
+        resolve();
+      };
+      this.pendingAbortCallbacks.add(finish);
+      const timer = window.setTimeout(finish, ms);
     });
   }
 }

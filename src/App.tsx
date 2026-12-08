@@ -201,6 +201,7 @@ export function App() {
     };
 
     document.addEventListener('visibilitychange', handleVisibility);
+
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
     };
@@ -292,6 +293,12 @@ export function App() {
     }
   };
 
+  const isOverlayPaused =
+    rewardState.visible ||
+    stickerBoxOpen ||
+    timerState.isLocked ||
+    gatePurpose !== null;
+
   return (
     <div className="relative h-dvh w-screen overflow-hidden select-none">
       <AnimatePresence mode="wait">
@@ -333,6 +340,7 @@ export function App() {
             key="module-memory"
             level={progress.modules.memory.currentLevel}
             totalStars={progress.totalStars}
+            isPaused={isOverlayPaused}
             onChangeLevel={(lvl) => handleChangeModuleLevel('memory', lvl)}
             onEarnStar={(stars = 1) => handleEarnStar('memory', stars)}
             onBackHome={() => setRoute({ kind: 'home' })}
@@ -381,6 +389,7 @@ export function App() {
           <StoriesModule
             key="module-stories"
             totalStars={progress.totalStars}
+            isPaused={isOverlayPaused}
             onEarnStar={(stars = 1) => handleEarnStar('stories', stars)}
             onBackHome={() => setRoute({ kind: 'home' })}
           />

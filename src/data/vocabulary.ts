@@ -140,6 +140,33 @@ const NATURAL_PHRASES: Record<string, { classifier: string; spokenPhrase: string
   'linh-cuu-hoa': { classifier: '', spokenPhrase: 'chú lính cứu hỏa' },
   'dau-bep': { classifier: '', spokenPhrase: 'đầu bếp' },
   'phi-hanh-gia': { classifier: '', spokenPhrase: 'phi hành gia' },
+  // Kỹ năng sống & đồ dùng bổ sung
+  'ao-khoac': { classifier: 'chiếc', spokenPhrase: 'chiếc áo khoác' },
+  'xa-phong': { classifier: 'cục', spokenPhrase: 'xà phòng' },
+  'but-mau': { classifier: 'chiếc', spokenPhrase: 'chiếc bút màu' },
+  'mu-bao-hiem': { classifier: 'chiếc', spokenPhrase: 'chiếc mũ bảo hiểm' },
+  'thung-rac': { classifier: 'chiếc', spokenPhrase: 'chiếc thùng rác' },
+  'gio-do-choi': { classifier: 'chiếc', spokenPhrase: 'chiếc giỏ đồ chơi' },
+  'keo-mut': { classifier: 'que', spokenPhrase: 'que kẹo mút' },
+  'khan-giay': { classifier: 'cuộn', spokenPhrase: 'cuộn khăn giấy' },
+  'giot-nuoc': { classifier: 'giọt', spokenPhrase: 'giọt nước' },
+  'hoa-heo': { classifier: 'bông', spokenPhrase: 'bông hoa bị héo' },
+  'bien-dung-lai': { classifier: 'biển', spokenPhrase: 'biển báo dừng lại' },
+  'di-qua-duong': { classifier: '', spokenPhrase: 'đi qua đường' },
+  'di-ngu': { classifier: '', spokenPhrase: 'đi ngủ' },
+  'o-cam-dien': { classifier: 'cái', spokenPhrase: 'ổ cắm điện' },
+  'bep-lua': { classifier: 'ngọn', spokenPhrase: 'ngọn lửa' },
+  'khong-cham': { classifier: '', spokenPhrase: 'không chạm vào' },
+  'canh-bao': { classifier: '', spokenPhrase: 'cảnh báo nguy hiểm' },
+  'bi-sot': { classifier: '', spokenPhrase: 'bị sốt' },
+  'om-an-ui': { classifier: '', spokenPhrase: 'ôm an ủi' },
+  'mat-buon': { classifier: '', spokenPhrase: 'gương mặt buồn' },
+  'cam-on': { classifier: '', spokenPhrase: 'khoanh tay cảm ơn' },
+  'hop-qua': { classifier: 'hộp', spokenPhrase: 'hộp quà' },
+  'cai-keo': { classifier: 'chiếc', spokenPhrase: 'chiếc kéo' },
+  'rang-xinh': { classifier: 'chiếc', spokenPhrase: 'chiếc răng xinh' },
+  'hat-xi': { classifier: '', spokenPhrase: 'hắt xì hơi' },
+  'buc-tranh': { classifier: 'bức', spokenPhrase: 'bức tranh' },
 };
 
 function resolveNaturalPhrase(
@@ -179,7 +206,7 @@ function inferLevel(id: string, category: VocabCategory): Level {
  * and natural Vietnamese classifiers/spoken phrases across 7 themes.
  */
 export const VOCABULARY_ITEMS: ReadonlyArray<VocabItem> = Object.values(ASSET_MANIFEST)
-  .filter((entry) => entry.category !== 'custom')
+  .filter((entry) => entry.category !== 'custom' && entry.category !== 'lifeskills')
   .map((entry) => {
     const category = entry.category as VocabCategory;
     const { classifier, spokenPhrase } = resolveNaturalPhrase(

@@ -51,6 +51,11 @@ export function GameShell({
     return audioEngine.subscribeSpeaking(setIsSpeaking);
   }, []);
 
+  const handleBackHomeClick = () => {
+    audioEngine.stopVoice();
+    onBackHome();
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -61,7 +66,7 @@ export function GameShell({
       {/* Single-row Header */}
       <header className="z-20 flex h-12 shrink-0 items-center justify-between gap-2 px-3 md:h-16 md:px-5 short:h-12">
         <div className="flex min-w-0 items-center gap-2">
-          <BackHomeButton onClick={onBackHome} />
+          <BackHomeButton onClick={handleBackHomeClick} />
           <h1
             className={`hidden truncate text-base font-extrabold lg:block md:text-xl short:hidden ${titleColorClass}`}
           >
@@ -130,7 +135,7 @@ export function GameShell({
         </div>
       </header>
 
-      <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1.5 overflow-hidden p-2">
+      <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1.5 overflow-hidden px-3 pt-1.5 pb-2 md:px-6 md:py-3 short:py-1.5">
         {children}
       </main>
     </motion.div>

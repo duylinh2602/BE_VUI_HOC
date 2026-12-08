@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Music, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameShell } from '../../components/ui/GameShell';
@@ -160,6 +160,15 @@ export function MusicModule({
       onRepeatPrompt={speakPrompt}
       onBackHome={onBackHome}
     >
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={mode === 'animals' ? 'animals' : 'xylophone'}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.22 }}
+          className="flex min-h-0 w-full flex-1 flex-col items-center justify-between"
+        >
       {/* MODE 1 & MODE 3: 8-NOTE XYLOPHONE */}
       {(mode === 'xylophone' || mode === 'guided') && (
         <div className="flex min-h-0 w-full max-w-5xl flex-1 flex-col items-center justify-between gap-2">
@@ -269,16 +278,18 @@ export function MusicModule({
                   handlePressAnimal(animal.id, animal.voiceKey);
                 }}
                 style={{ touchAction: 'none' }}
-                className={`flex min-h-0 h-full w-full flex-col items-center justify-center rounded-3xl border-4 p-2 shadow-md ${animal.bg}`}
+                className={`flex min-h-0 h-full w-full flex-col items-center justify-between rounded-3xl border-4 p-2 shadow-md ${animal.bg}`}
               >
                 {asset && (
-                  <img
-                    src={asset.imagePath}
-                    alt={animal.label}
-                    className="min-h-0 flex-1 max-h-[72%] w-auto object-contain"
-                  />
+                  <div className="flex aspect-square min-h-0 w-full max-w-[78%] flex-1 items-center justify-center p-1 sm:p-1.5">
+                    <img
+                      src={asset.imagePath}
+                      alt={animal.label}
+                      className="h-full w-full object-contain select-none pointer-events-none drop-shadow-sm"
+                    />
+                  </div>
                 )}
-                <span className="mt-1 shrink-0 text-xs font-extrabold text-slate-800 md:text-lg">
+                <span className="mt-0.5 w-full shrink-0 truncate text-center text-sm leading-tight font-bold text-slate-700 sm:text-base md:text-lg">
                   {animal.label}
                 </span>
               </motion.button>
@@ -286,6 +297,8 @@ export function MusicModule({
           })}
         </div>
       )}
+        </motion.div>
+      </AnimatePresence>
     </GameShell>
   );
 }

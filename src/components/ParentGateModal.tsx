@@ -106,7 +106,7 @@ function ParentGateDialog({ onClose, onUnlocked, subtitle }: ParentGateDialogPro
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/75 p-2 backdrop-blur-xs md:p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/90 p-2 backdrop-blur-sm md:p-4"
     >
       <motion.div
         initial={{ scale: 0.92, y: 12 }}

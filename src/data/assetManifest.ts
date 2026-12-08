@@ -6,7 +6,7 @@
 export interface AssetManifestEntry {
   id: string;
   word: string;
-  category: 'animal' | 'fruit' | 'food' | 'vehicle' | 'nature' | 'object' | 'household' | 'body_cloth' | 'profession' | 'custom';
+  category: 'animal' | 'fruit' | 'food' | 'vehicle' | 'nature' | 'object' | 'household' | 'body_cloth' | 'profession' | 'lifeskills' | 'custom';
   imagePath: string;
 }
 
@@ -526,5 +526,161 @@ export const ASSET_MANIFEST: Record<string, AssetManifestEntry> = {
     word: 'Phi hành gia',
     category: 'profession',
     imagePath: '/assets/items/phi-hanh-gia.png',
+  },
+  'ao-khoac': {
+    id: 'ao-khoac',
+    word: 'Áo khoác',
+    category: 'body_cloth',
+    imagePath: '/assets/items/ao-khoac.png',
+  },
+  'xa-phong': {
+    id: 'xa-phong',
+    word: 'Xà phòng',
+    category: 'household',
+    imagePath: '/assets/items/xa-phong.png',
+  },
+  'but-mau': {
+    id: 'but-mau',
+    word: 'Bút màu',
+    category: 'object',
+    imagePath: '/assets/items/but-mau.png',
+  },
+  'mu-bao-hiem': {
+    id: 'mu-bao-hiem',
+    word: 'Mũ bảo hiểm',
+    category: 'body_cloth',
+    imagePath: '/assets/items/mu-bao-hiem.png',
+  },
+  'thung-rac': {
+    id: 'thung-rac',
+    word: 'Thùng rác',
+    category: 'household',
+    imagePath: '/assets/items/thung-rac.png',
+  },
+  'gio-do-choi': {
+    id: 'gio-do-choi',
+    word: 'Giỏ đồ chơi',
+    category: 'household',
+    imagePath: '/assets/items/gio-do-choi.png',
+  },
+  'keo-mut': {
+    id: 'keo-mut',
+    word: 'Kẹo mút',
+    category: 'food',
+    imagePath: '/assets/items/keo-mut.png',
+  },
+  'khan-giay': {
+    id: 'khan-giay',
+    word: 'Khăn giấy',
+    category: 'household',
+    imagePath: '/assets/items/khan-giay.png',
+  },
+  'giot-nuoc': {
+    id: 'giot-nuoc',
+    word: 'Giọt nước',
+    category: 'nature',
+    imagePath: '/assets/items/giot-nuoc.png',
+  },
+  'hoa-heo': {
+    id: 'hoa-heo',
+    word: 'Hoa bị héo',
+    category: 'lifeskills',
+    imagePath: '/assets/items/hoa-heo.png',
+  },
+  'bien-dung-lai': {
+    id: 'bien-dung-lai',
+    word: 'Dừng lại',
+    category: 'lifeskills',
+    imagePath: '/assets/items/bien-dung-lai.png',
+  },
+  'di-qua-duong': {
+    id: 'di-qua-duong',
+    word: 'Đi qua đường',
+    category: 'lifeskills',
+    imagePath: '/assets/items/di-qua-duong.png',
+  },
+  'di-ngu': {
+    id: 'di-ngu',
+    word: 'Đi ngủ',
+    category: 'lifeskills',
+    imagePath: '/assets/items/di-ngu.png',
+  },
+  'o-cam-dien': {
+    id: 'o-cam-dien',
+    word: 'Ổ cắm điện',
+    category: 'lifeskills',
+    imagePath: '/assets/items/o-cam-dien.png',
+  },
+  'bep-lua': {
+    id: 'bep-lua',
+    word: 'Ngọn lửa',
+    category: 'nature',
+    imagePath: '/assets/items/bep-lua.png',
+  },
+  'khong-cham': {
+    id: 'khong-cham',
+    word: 'Không chạm',
+    category: 'lifeskills',
+    imagePath: '/assets/items/khong-cham.png',
+  },
+  'canh-bao': {
+    id: 'canh-bao',
+    word: 'Cảnh báo',
+    category: 'lifeskills',
+    imagePath: '/assets/items/canh-bao.png',
+  },
+  'bi-sot': {
+    id: 'bi-sot',
+    word: 'Bị sốt',
+    category: 'lifeskills',
+    imagePath: '/assets/items/bi-sot.png',
+  },
+  'om-an-ui': {
+    id: 'om-an-ui',
+    word: 'Ôm an ủi',
+    category: 'lifeskills',
+    imagePath: '/assets/items/om-an-ui.png',
+  },
+  'mat-buon': {
+    id: 'mat-buon',
+    word: 'Bạn buồn',
+    category: 'lifeskills',
+    imagePath: '/assets/items/mat-buon.png',
+  },
+  'cam-on': {
+    id: 'cam-on',
+    word: 'Cảm ơn',
+    category: 'lifeskills',
+    imagePath: '/assets/items/cam-on.png',
+  },
+  'hop-qua': {
+    id: 'hop-qua',
+    word: 'Hộp quà',
+    category: 'object',
+    imagePath: '/assets/items/hop-qua.png',
+  },
+  'cai-keo': {
+    id: 'cai-keo',
+    word: 'Cái kéo',
+    category: 'household',
+    imagePath: '/assets/items/cai-keo.png',
+  },
+  'rang-xinh': {
+    id: 'rang-xinh',
+    word: 'Răng xinh',
+    category: 'body_cloth',
+    imagePath: '/assets/items/rang-xinh.png',
+  },
+  'hat-xi': {
+    id: 'hat-xi',
+    word: 'Hắt xì',
+    category: 'lifeskills',
+    imagePath: '/assets/items/hat-xi.png',
+  },
+  'buc-tranh': {
+    id: 'buc-tranh',
+    word: 'Bức tranh',
+    category: 'object',
+    imagePath: '/assets/items/buc-tranh.png',
   },
 };

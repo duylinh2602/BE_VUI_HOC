@@ -1,13 +1,11 @@
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { BookOpen, RefreshCw, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GameShell } from '../../components/ui/GameShell';
+import { NormalizedItemCard } from '../../components/ui/NormalizedItemCard';
 import { audioEngine } from '../../core/audioEngine';
-import {
-  pickDistractors,
-  pickNonRepeating,
-  shuffleArray,
-} from '../../core/gameUtils';
+import { pickDistractors, shuffleArray } from '../../core/gameUtils';
+import { SmartDeck } from '../../core/smartDeck';
 import type {
   AlphabetItem,
   Level,
@@ -102,12 +100,9 @@ interface InitialQuestion {
   options: ReadonlyArray<AlphabetItem>;
 }
 
-function buildInitialQuestion(lastVocabId: string | null): InitialQuestion {
-  const picked = pickNonRepeating(
-    INITIAL_LETTER_CANDIDATES,
-    lastVocabId,
-    (p) => p.vocab.id,
-  );
+function buildInitialQuestion(
+  picked: { vocab: VocabItem; letter: AlphabetItem },
+): InitialQuestion {
   const distractors = pickDistractors(
     ALPHABET_ITEMS,
     picked.letter.id,
@@ -135,10 +130,13 @@ interface FindQuestion {
   }>;
 }
 
-function buildFindQuestion(lastTargetId: string | null): FindQuestion {
+function buildFindQuestionFromDecks(
+  letterDeck: SmartDeck<AlphabetItem>,
+  vocabDeck: SmartDeck<VocabItem>,
+): FindQuestion {
   const useLetter = Math.random() < 0.55;
   if (useLetter) {
-    const target = pickNonRepeating(ALPHABET_ITEMS, lastTargetId, (i) => i.id);
+    const target = letterDeck.next();
     const distractors = pickDistractors(ALPHABET_ITEMS, target.id, 3, (i) => i.id);
     const options = shuffleArray([target, ...distractors]).map((item) => ({
       id: item.id,
@@ -155,7 +153,7 @@ function buildFindQuestion(lastTargetId: string | null): FindQuestion {
     };
   }
 
-  const target = pickNonRepeating(VOCABULARY_ITEMS, lastTargetId, (i) => i.id);
+  const target = vocabDeck.next();
   const distractors = pickDistractors(VOCABULARY_ITEMS, target.id, 3, (i) => i.id);
   const options = shuffleArray([target, ...distractors]).map((item) => ({
     id: item.id,
@@ -186,17 +184,49 @@ export function AlphabetModule({
   const [themeFilter, setThemeFilter] = useState<VocabThemeMeta['id']>('all');
   const [activeExploreId, setActiveExploreId] = useState<string>('a');
 
+  const [letterDeck] = useState(
+    () => new SmartDeck(ALPHABET_ITEMS, { getId: (i) => i.id }),
+  );
+  const [vocabDeck] = useState(
+    () =>
+      new SmartDeck(VOCABULARY_ITEMS, {
+        getId: (i) => i.id,
+        groupBy: (i) => i.category,
+      }),
+  );
+  const [initialDeck] = useState(
+    () =>
+      new SmartDeck(INITIAL_LETTER_CANDIDATES, {
+        getId: (p) => p.vocab.id,
+        groupBy: (p) => p.vocab.category,
+      }),
+  );
+  const [traceLetterDeck] = useState(
+    () => new SmartDeck(TRACEABLE_LETTERS, { getId: (c) => c.id }),
+  );
+  const [traceDigitDeck] = useState(
+    () => new SmartDeck(TRACEABLE_DIGITS, { getId: (c) => c.id }),
+  );
+
   const [quizMode, setQuizMode] = useState<QuizMode>('find');
   const [findQuestion, setFindQuestion] = useState<FindQuestion>(() =>
-    buildFindQuestion(null),
+    buildFindQuestionFromDecks(letterDeck, vocabDeck),
   );
   const [initialQuestion, setInitialQuestion] = useState<InitialQuestion>(() =>
-    buildInitialQuestion(null),
+    buildInitialQuestion(initialDeck.next()),
   );
   const [revealedInitial, setRevealedInitial] = useState(false);
   const [shakeId, setShakeId] = useState<string | null>(null);
   const [correctStreak, setCorrectStreak] = useState(0);
   const findLockRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const [traceMode, setTraceMode] = useState<'letters' | 'digits'>('letters');
   const [traceChar, setTraceChar] = useState<TraceableCharacter>(TRACEABLE_LETTERS[0]);
@@ -264,29 +294,41 @@ export function AlphabetModule({
       }
       audioEngine.playSfx('sfx/correct');
       const nextStreak = correctStreak + 1;
+      const praiseKey = audioEngine.getRandomPraiseKey();
+      const sessionId = audioEngine.getPlaybackSessionId() + 1;
+      const playFeedback =
+        nextStreak >= 3
+          ? Promise.resolve()
+          : quizMode === 'initial'
+            ? audioEngine.playSequenceAsync([
+                initialQuestion.targetLetter.audioKey,
+                praiseKey,
+              ])
+            : audioEngine.playVoiceAsync(praiseKey);
+
       if (nextStreak >= 3) {
         setCorrectStreak(0);
         onEarnStar(1);
       } else {
         setCorrectStreak(nextStreak);
-        if (quizMode === 'initial') {
-          void audioEngine.playSequence([
-            initialQuestion.targetLetter.audioKey,
-            'praises/praise-01',
-          ]);
-        } else {
-          void audioEngine.playRandomPraise();
-        }
       }
       window.setTimeout(() => {
-        if (quizMode === 'initial') {
-          setRevealedInitial(false);
-          setInitialQuestion((prev) => buildInitialQuestion(prev.targetVocab.id));
-        } else {
-          setFindQuestion((prev) => buildFindQuestion(prev.targetId));
-        }
-        findLockRef.current = false;
-      }, 850);
+        void playFeedback.then(() => {
+          if (
+            !mountedRef.current ||
+            (nextStreak < 3 && audioEngine.getPlaybackSessionId() !== sessionId)
+          ) {
+            return;
+          }
+          if (quizMode === 'initial') {
+            setRevealedInitial(false);
+            setInitialQuestion(buildInitialQuestion(initialDeck.next()));
+          } else {
+            setFindQuestion(buildFindQuestionFromDecks(letterDeck, vocabDeck));
+          }
+          findLockRef.current = false;
+        });
+      }, nextStreak >= 3 ? 650 : 120);
       return;
     }
 
@@ -305,8 +347,9 @@ export function AlphabetModule({
 
   const handleNextTraceChar = () => {
     setTraceSolved(false);
-    const pool = traceMode === 'letters' ? TRACEABLE_LETTERS : TRACEABLE_DIGITS;
-    setTraceChar((prev) => pickNonRepeating(pool, prev.id, (item) => item.id));
+    setTraceChar(
+      traceMode === 'letters' ? traceLetterDeck.next() : traceDigitDeck.next(),
+    );
   };
 
   const activeLetterObj =
@@ -437,28 +480,18 @@ export function AlphabetModule({
               </div>
             </div>
           ) : (
-            <div className="grid min-h-0 flex-1 grid-cols-5 gap-2 overflow-y-auto rounded-3xl bg-white/60 p-2 md:grid-cols-7">
+            <div className="grid min-h-0 flex-1 grid-cols-4 gap-2 overflow-y-auto rounded-3xl bg-white/60 p-2 sm:grid-cols-5 md:grid-cols-6">
               {visibleVocab.map((item) => {
                 const selected = activeExploreId === item.id;
                 return (
-                  <motion.button
+                  <NormalizedItemCard
                     key={item.id}
-                    type="button"
-                    whileTap={{ scale: 0.92 }}
+                    imagePath={item.imagePath}
+                    label={item.word}
+                    state={selected ? 'selected' : 'default'}
                     onClick={() => handleSelectVocab(item)}
-                    className={`flex flex-col items-center justify-center rounded-2xl border-2 border-white bg-white p-1.5 text-center shadow-xs ${
-                      selected ? 'ring-3 ring-sky-400' : ''
-                    }`}
-                  >
-                    <img
-                      src={item.imagePath}
-                      alt={item.word}
-                      className="h-12 w-12 object-contain md:h-16 md:w-16"
-                    />
-                    <span className="mt-1 line-clamp-1 text-xs font-extrabold text-slate-800">
-                      {item.word}
-                    </span>
-                  </motion.button>
+                    className="min-h-[104px] md:min-h-[124px]"
+                  />
                 );
               })}
             </div>
@@ -518,91 +551,106 @@ export function AlphabetModule({
             </div>
           </div>
 
-          {quizMode === 'find' ? (
-            <div className="grid min-h-0 w-full flex-1 max-h-[56dvh] grid-cols-4 gap-2.5 md:gap-4">
-              {findQuestion.options.map((opt) => (
-                <motion.button
-                  key={opt.id}
-                  type="button"
-                  whileTap={{ scale: 0.93 }}
-                  animate={
-                    shakeId === opt.id ? { x: [0, -10, 10, -8, 8, 0] } : { x: 0 }
-                  }
-                  transition={{ duration: 0.4 }}
-                  onClick={() => handleAnswerFind(opt.id)}
-                  className={`flex min-h-0 flex-col items-center justify-center rounded-3xl border-4 p-2 shadow-lg md:p-4 ${opt.colorClass}`}
-                >
-                  {opt.imagePath ? (
-                    <>
-                      <img
-                        src={opt.imagePath}
-                        alt={opt.label}
-                        className="min-h-0 flex-1 max-h-[26dvh] w-auto object-contain"
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={
+                quizMode === 'initial'
+                  ? `init-${initialQuestion.targetVocab.id}`
+                  : `find-${findQuestion.targetId}`
+              }
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22 }}
+              className="flex min-h-0 w-full flex-1 flex-col items-center justify-center"
+            >
+              {quizMode === 'find' ? (
+                <div className="grid min-h-0 w-full flex-1 max-h-[56dvh] grid-cols-4 gap-2.5 md:gap-4">
+                  {findQuestion.options.map((opt) =>
+                    opt.imagePath ? (
+                      <NormalizedItemCard
+                        key={opt.id}
+                        imagePath={opt.imagePath}
+                        label={opt.label}
+                        state={shakeId === opt.id ? 'wrong' : 'default'}
+                        onClick={() => handleAnswerFind(opt.id)}
+                        className="h-full"
                       />
-                      <span className="mt-1 shrink-0 text-xs font-extrabold text-slate-800 md:text-base">
-                        {opt.label}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="text-5xl leading-none font-extrabold md:text-7xl">
-                        {opt.label}
-                      </span>
-                      <span className="mt-1 text-sm font-bold opacity-75 md:text-lg">
-                        {opt.sublabel}
-                      </span>
-                    </>
+                    ) : (
+                      <motion.button
+                        key={opt.id}
+                        type="button"
+                        whileTap={{ scale: 0.94 }}
+                        animate={
+                          shakeId === opt.id
+                            ? { x: [0, -10, 10, -8, 8, 0] }
+                            : { x: 0 }
+                        }
+                        transition={{ duration: 0.35 }}
+                        onClick={() => handleAnswerFind(opt.id)}
+                        className={`flex min-h-0 flex-col items-center justify-center rounded-3xl border-4 p-2 shadow-lg md:p-4 ${opt.colorClass}`}
+                      >
+                        <span className="text-5xl leading-none font-extrabold md:text-7xl">
+                          {opt.label}
+                        </span>
+                        <span className="mt-1 text-sm font-bold opacity-75 md:text-lg">
+                          {opt.sublabel}
+                        </span>
+                      </motion.button>
+                    ),
                   )}
-                </motion.button>
-              ))}
-            </div>
-          ) : (
-            <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  void audioEngine.playVoice(initialQuestion.targetVocab.audioKey)
-                }
-                className="flex min-h-0 w-full max-w-md flex-1 flex-col items-center justify-center rounded-3xl border-4 border-white bg-white/90 px-4 py-2 shadow-lg"
-              >
-                <img
-                  src={initialQuestion.targetVocab.imagePath}
-                  alt={initialQuestion.targetVocab.word}
-                  className="min-h-0 flex-1 max-h-[30dvh] w-auto object-contain"
-                />
-                <p className="mt-1 shrink-0 text-sm font-extrabold text-slate-700 md:text-lg">
-                  {initialQuestion.targetVocab.word}
-                  {revealedInitial && (
-                    <span className="ml-2 rounded-xl bg-emerald-100 px-2 py-0.5 text-emerald-700">
-                      → Chữ {initialQuestion.targetLetter.uppercase}
-                    </span>
-                  )}
-                </p>
-              </button>
-
-              <div className="grid h-[min(28dvh,96px)] w-full max-w-xl shrink-0 grid-cols-3 gap-3 md:gap-5">
-                {initialQuestion.options.map((opt) => (
-                  <motion.button
-                    key={opt.id}
+                </div>
+              ) : (
+                <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-between gap-2">
+                  <button
                     type="button"
-                    whileTap={{ scale: 0.92 }}
-                    animate={
-                      shakeId === opt.id
-                        ? { x: [0, -10, 10, -8, 8, 0] }
-                        : { x: 0 }
+                    onClick={() =>
+                      void audioEngine.playVoice(initialQuestion.targetVocab.audioKey)
                     }
-                    transition={{ duration: 0.4 }}
-                    onClick={() => handleAnswerFind(opt.id)}
-                    className={`flex flex-col items-center justify-center rounded-3xl border-4 shadow-lg ${opt.colorClass}`}
+                    className="flex min-h-0 w-full max-w-md flex-1 flex-col items-center justify-center rounded-3xl border-4 border-white bg-white/95 px-4 py-2 shadow-lg"
                   >
-                    <span className="text-4xl leading-none font-extrabold md:text-6xl">
-                      {opt.uppercase}
-                    </span>
-                  </motion.button>
-                ))}
-              </div>
-            </div>
-          )}
+                    <div className="flex aspect-square min-h-0 w-full max-w-[78%] flex-1 items-center justify-center p-2">
+                      <img
+                        src={initialQuestion.targetVocab.imagePath}
+                        alt={initialQuestion.targetVocab.word}
+                        className="h-full w-full object-contain select-none pointer-events-none drop-shadow-sm"
+                      />
+                    </div>
+                    <p className="mt-0.5 shrink-0 text-sm font-bold text-slate-700 sm:text-base md:text-lg">
+                      {initialQuestion.targetVocab.word}
+                      {revealedInitial && (
+                        <span className="ml-2 rounded-xl bg-emerald-100 px-2 py-0.5 text-emerald-700">
+                          → Chữ {initialQuestion.targetLetter.uppercase}
+                        </span>
+                      )}
+                    </p>
+                  </button>
+
+                  <div className="grid h-[min(28dvh,96px)] w-full max-w-xl shrink-0 grid-cols-3 gap-3 md:gap-5">
+                    {initialQuestion.options.map((opt) => (
+                      <motion.button
+                        key={opt.id}
+                        type="button"
+                        whileTap={{ scale: 0.94 }}
+                        animate={
+                          shakeId === opt.id
+                            ? { x: [0, -10, 10, -8, 8, 0] }
+                            : { x: 0 }
+                        }
+                        transition={{ duration: 0.35 }}
+                        onClick={() => handleAnswerFind(opt.id)}
+                        className={`flex flex-col items-center justify-center rounded-3xl border-4 shadow-lg ${opt.colorClass}`}
+                      >
+                        <span className="text-4xl leading-none font-extrabold md:text-6xl">
+                          {opt.uppercase}
+                        </span>
+                      </motion.button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          </AnimatePresence>
         </div>
       )}
 

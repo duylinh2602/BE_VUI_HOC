@@ -1,12 +1,9 @@
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameShell } from '../../components/ui/GameShell';
 import { audioEngine } from '../../core/audioEngine';
-import {
-  pickDistractors,
-  pickNonRepeating,
-  shuffleArray,
-} from '../../core/gameUtils';
+import { pickDistractors, shuffleArray } from '../../core/gameUtils';
+import { SmartDeck } from '../../core/smartDeck';
 import type { Level } from '../../core/types';
 import { getMathVisualItem, MATH_COUNTABLE_IDS } from '../../data/mathLevels';
 import { xylophoneSynth } from '../music/xylophoneSynth';
@@ -79,48 +76,124 @@ type MathQuestion =
       options: number[];
     };
 
-function buildCountQuestion(
-  minN: number,
-  maxN: number,
-  lastSig: string | null,
-): MathQuestion {
-  const counts = Array.from({ length: maxN - minN + 1 }, (_, i) => minN + i);
-  const candidates = counts.flatMap((c) =>
-    MATH_COUNTABLE_IDS.map((id) => ({ c, id, sig: `count-${c}-${id}` })),
-  );
-  const picked = pickNonRepeating(candidates, lastSig, (x) => x.sig);
-  const distractors = pickDistractors(counts, String(picked.c), 2, String);
-  return {
-    kind: 'count',
-    signature: picked.sig,
-    itemId: picked.id,
-    targetCount: picked.c,
-    options: shuffleArray([picked.c, ...distractors]),
-  };
+const MATH_OP_SPECS: ReadonlyArray<{
+  op: 'add' | 'subtract';
+  left: number;
+  right: number;
+  answer: number;
+}> = [
+  { op: 'add', left: 1, right: 1, answer: 2 },
+  { op: 'add', left: 2, right: 1, answer: 3 },
+  { op: 'add', left: 1, right: 3, answer: 4 },
+  { op: 'add', left: 2, right: 2, answer: 4 },
+  { op: 'add', left: 3, right: 2, answer: 5 },
+  { op: 'add', left: 1, right: 4, answer: 5 },
+  { op: 'subtract', left: 3, right: 1, answer: 2 },
+  { op: 'subtract', left: 4, right: 1, answer: 3 },
+  { op: 'subtract', left: 4, right: 2, answer: 2 },
+  { op: 'subtract', left: 5, right: 2, answer: 3 },
+  { op: 'subtract', left: 5, right: 1, answer: 4 },
+  { op: 'subtract', left: 3, right: 2, answer: 1 },
+];
+
+interface MathDecks {
+  countL1: SmartDeck<{ c: number; id: string; sig: string }>;
+  trainL2: SmartDeck<{ seq: number[]; missingIndex: number; sig: string }>;
+  trainL3: SmartDeck<{ seq: number[]; missingIndex: number; sig: string }>;
+  level2Kind: SmartDeck<'count' | 'compare-qty' | 'compare-size' | 'compare-height' | 'compare-length'>;
+  countL2: SmartDeck<{ c: number; id: string; sig: string }>;
+  qtyPair: SmartDeck<{ l: number; r: number; askMode: 'more' | 'less'; sig: string }>;
+  item: SmartDeck<string>;
+  opSpec: SmartDeck<(typeof MATH_OP_SPECS)[number]>;
 }
 
-function buildTrainQuestion(level: Level, lastSig: string | null): MathQuestion {
-  const sequences =
-    level === 2
-      ? [
-          [1, 2, 3, 4],
-          [2, 3, 4, 5],
-          [3, 4, 5, 6],
-        ]
-      : [
-          [4, 5, 6, 7],
-          [5, 6, 7, 8],
-          [6, 7, 8, 9],
-          [7, 8, 9, 10],
-        ];
-  const candidates = sequences.flatMap((seq) =>
+function createMathDecks(): MathDecks {
+  const l1Candidates = [1, 2, 3, 4, 5].flatMap((c) =>
+    MATH_COUNTABLE_IDS.map((id) => ({ c, id, sig: `count-${c}-${id}` })),
+  );
+  const l2CountCandidates = [5, 6, 7, 8, 9, 10].flatMap((c) =>
+    MATH_COUNTABLE_IDS.map((id) => ({ c, id, sig: `count-${c}-${id}` })),
+  );
+  const trainL2Specs = [
+    [1, 2, 3, 4],
+    [2, 3, 4, 5],
+    [3, 4, 5, 6],
+  ].flatMap((seq) =>
     [1, 2].map((missingIndex) => ({
       seq,
       missingIndex,
       sig: `train-${seq[0]}-${missingIndex}`,
     })),
   );
-  const picked = pickNonRepeating(candidates, lastSig, (c) => c.sig);
+  const trainL3Specs = [
+    [4, 5, 6, 7],
+    [5, 6, 7, 8],
+    [6, 7, 8, 9],
+    [7, 8, 9, 10],
+  ].flatMap((seq) =>
+    [1, 2].map((missingIndex) => ({
+      seq,
+      missingIndex,
+      sig: `train-${seq[0]}-${missingIndex}`,
+    })),
+  );
+  const qtyPairs = (
+    [
+      [2, 5],
+      [3, 7],
+      [4, 8],
+      [6, 3],
+      [8, 4],
+      [5, 2],
+    ] as const
+  ).flatMap(([l, r]) => [
+    { l, r, askMode: 'more' as const, sig: `qty-more-${l}-${r}` },
+    { l, r, askMode: 'less' as const, sig: `qty-less-${l}-${r}` },
+  ]);
+
+  return {
+    countL1: new SmartDeck<{ c: number; id: string; sig: string }>(l1Candidates, {
+      getId: (x) => x.sig,
+      groupBy: (x) => String(x.c),
+    }),
+    trainL2: new SmartDeck(trainL2Specs, { getId: (x) => x.sig }),
+    trainL3: new SmartDeck(trainL3Specs, { getId: (x) => x.sig }),
+    level2Kind: new SmartDeck(
+      [
+        'count',
+        'compare-qty',
+        'compare-size',
+        'compare-height',
+        'compare-length',
+      ] as const,
+      { getId: (x) => x },
+    ),
+    countL2: new SmartDeck<{ c: number; id: string; sig: string }>(
+      l2CountCandidates,
+      {
+        getId: (x) => x.sig,
+        groupBy: (x) => String(x.c),
+      },
+    ),
+    qtyPair: new SmartDeck<{
+      l: number;
+      r: number;
+      askMode: 'more' | 'less';
+      sig: string;
+    }>(qtyPairs, {
+      getId: (x) => x.sig,
+      groupBy: (x) => x.askMode,
+    }),
+    item: new SmartDeck<string>(MATH_COUNTABLE_IDS, { getId: (x) => x }),
+    opSpec: new SmartDeck(MATH_OP_SPECS, {
+      getId: (s) => `${s.op}-${s.left}-${s.right}`,
+      groupBy: (s) => s.op,
+    }),
+  };
+}
+
+function buildTrainQuestion(level: Level, decks: MathDecks): MathQuestion {
+  const picked = level === 2 ? decks.trainL2.next() : decks.trainL3.next();
   const answer = picked.seq[picked.missingIndex];
   const pool = level === 2 ? [1, 2, 3, 4, 5, 6] : [4, 5, 6, 7, 8, 9, 10];
   const distractors = pickDistractors(pool, String(answer), 2, String);
@@ -134,26 +207,23 @@ function buildTrainQuestion(level: Level, lastSig: string | null): MathQuestion 
   };
 }
 
-function buildLevel2Question(lastSig: string | null): MathQuestion {
-  const roll = Math.random();
-  if (roll < 0.3) {
-    return buildCountQuestion(5, 10, lastSig);
+function buildLevel2Question(decks: MathDecks): MathQuestion {
+  const kind = decks.level2Kind.next();
+  if (kind === 'count') {
+    const picked = decks.countL2.next();
+    const counts = [5, 6, 7, 8, 9, 10];
+    const distractors = pickDistractors(counts, String(picked.c), 2, String);
+    return {
+      kind: 'count',
+      signature: picked.sig,
+      itemId: picked.id,
+      targetCount: picked.c,
+      options: shuffleArray([picked.c, ...distractors]),
+    };
   }
-  if (roll < 0.55) {
-    const pairs = [
-      [2, 5],
-      [3, 7],
-      [4, 8],
-      [6, 3],
-      [8, 4],
-      [5, 2],
-    ] as const;
-    const itemId = pickNonRepeating(MATH_COUNTABLE_IDS, null, (x) => x);
-    const candidates = pairs.flatMap(([l, r]) => [
-      { l, r, askMode: 'more' as const, sig: `qty-more-${l}-${r}` },
-      { l, r, askMode: 'less' as const, sig: `qty-less-${l}-${r}` },
-    ]);
-    const picked = pickNonRepeating(candidates, lastSig, (x) => x.sig);
+  if (kind === 'compare-qty') {
+    const itemId = decks.item.next();
+    const picked = decks.qtyPair.next();
     const correctSide =
       picked.askMode === 'more'
         ? picked.l > picked.r
@@ -172,8 +242,8 @@ function buildLevel2Question(lastSig: string | null): MathQuestion {
       correctSide,
     };
   }
-  if (roll < 0.72) {
-    const itemId = pickNonRepeating(MATH_COUNTABLE_IDS, lastSig, (x) => `size-${x}`);
+  if (kind === 'compare-size') {
+    const itemId = decks.item.next();
     const askMode: 'bigger' | 'smaller' = Math.random() < 0.5 ? 'bigger' : 'smaller';
     const leftSize: 'big' | 'small' = Math.random() < 0.5 ? 'big' : 'small';
     const correctSide =
@@ -194,9 +264,9 @@ function buildLevel2Question(lastSig: string | null): MathQuestion {
       correctSide,
     };
   }
-  if (roll < 0.87) {
+  if (kind === 'compare-height') {
     const heightItems = ['cai-cay', 'ngoi-nha', 'ten-lua', 'con-gau'] as const;
-    const itemId = pickNonRepeating(heightItems, lastSig, (x) => `height-${x}`);
+    const itemId = heightItems[Math.floor(Math.random() * heightItems.length)];
     const askMode: 'tall' | 'short' = Math.random() < 0.5 ? 'tall' : 'short';
     const leftTall = Math.random() < 0.5;
     const correctSide =
@@ -218,7 +288,7 @@ function buildLevel2Question(lastSig: string | null): MathQuestion {
   }
 
   const lengthItems = ['but-chi', 'tau-hoa', 'ca-rot', 'con-thuyen'] as const;
-  const itemId = pickNonRepeating(lengthItems, lastSig, (x) => `len-${x}`);
+  const itemId = lengthItems[Math.floor(Math.random() * lengthItems.length)];
   const askMode: 'long' | 'short_len' = Math.random() < 0.5 ? 'long' : 'short_len';
   const leftLong = Math.random() < 0.5;
   const correctSide =
@@ -239,33 +309,9 @@ function buildLevel2Question(lastSig: string | null): MathQuestion {
   };
 }
 
-function buildLevel3Question(lastSig: string | null): MathQuestion {
-  const specs: ReadonlyArray<{
-    op: 'add' | 'subtract';
-    left: number;
-    right: number;
-    answer: number;
-  }> = [
-    { op: 'add', left: 1, right: 1, answer: 2 },
-    { op: 'add', left: 2, right: 1, answer: 3 },
-    { op: 'add', left: 1, right: 3, answer: 4 },
-    { op: 'add', left: 2, right: 2, answer: 4 },
-    { op: 'add', left: 3, right: 2, answer: 5 },
-    { op: 'add', left: 1, right: 4, answer: 5 },
-    { op: 'subtract', left: 3, right: 1, answer: 2 },
-    { op: 'subtract', left: 4, right: 1, answer: 3 },
-    { op: 'subtract', left: 4, right: 2, answer: 2 },
-    { op: 'subtract', left: 5, right: 2, answer: 3 },
-    { op: 'subtract', left: 5, right: 1, answer: 4 },
-    { op: 'subtract', left: 3, right: 2, answer: 1 },
-  ];
-
-  const picked = pickNonRepeating(
-    specs,
-    lastSig,
-    (s) => `${s.op}-${s.left}-${s.right}`,
-  );
-  const itemId = pickNonRepeating(MATH_COUNTABLE_IDS, null, (x) => x);
+function buildLevel3Question(decks: MathDecks): MathQuestion {
+  const picked = decks.opSpec.next();
+  const itemId = decks.item.next();
   const pool = [1, 2, 3, 4, 5];
   const distractors = pickDistractors(pool, String(picked.answer), 2, String);
 
@@ -283,13 +329,23 @@ function buildLevel3Question(lastSig: string | null): MathQuestion {
 
 function buildMathQuestion(
   level: Level,
-  lastSig: string | null,
+  decks: MathDecks,
   subMode: 'standard' | 'train' = 'standard',
 ): MathQuestion {
-  if (level === 1) return buildCountQuestion(1, 5, lastSig);
-  if (subMode === 'train') return buildTrainQuestion(level, lastSig);
-  if (level === 2) return buildLevel2Question(lastSig);
-  return buildLevel3Question(lastSig);
+  if (level === 1) {
+    const picked = decks.countL1.next();
+    const distractors = pickDistractors([1, 2, 3, 4, 5], String(picked.c), 2, String);
+    return {
+      kind: 'count',
+      signature: picked.sig,
+      itemId: picked.id,
+      targetCount: picked.c,
+      options: shuffleArray([picked.c, ...distractors]),
+    };
+  }
+  if (subMode === 'train') return buildTrainQuestion(level, decks);
+  if (level === 2) return buildLevel2Question(decks);
+  return buildLevel3Question(decks);
 }
 
 /**
@@ -303,9 +359,10 @@ export function MathModule({
   onEarnStar,
   onBackHome,
 }: MathModuleProps) {
+  const [mathDecks] = useState(createMathDecks);
   const [mathSubMode, setMathSubMode] = useState<'standard' | 'train'>('standard');
   const [question, setQuestion] = useState<MathQuestion>(() =>
-    buildMathQuestion(level, null, 'standard'),
+    buildMathQuestion(level, mathDecks, 'standard'),
   );
   const [tappedIndices, setTappedIndices] = useState<number[]>([]);
   const [trainFilled, setTrainFilled] = useState(false);
@@ -320,7 +377,7 @@ export function MathModule({
     if (nextLevel === 1) {
       setMathSubMode('standard');
     }
-    setQuestion(buildMathQuestion(nextLevel, null, nextSubMode));
+    setQuestion(buildMathQuestion(nextLevel, mathDecks, nextSubMode));
     setTappedIndices([]);
     setTrainFilled(false);
     setRoundCount(0);
@@ -333,7 +390,7 @@ export function MathModule({
     setMathSubMode(nextMode);
     setTappedIndices([]);
     setTrainFilled(false);
-    setQuestion(buildMathQuestion(level, null, nextMode));
+    setQuestion(buildMathQuestion(level, mathDecks, nextMode));
   };
 
   const getPromptVoiceKey = useCallback(() => {
@@ -379,7 +436,7 @@ export function MathModule({
   const advanceQuestion = () => {
     setTappedIndices([]);
     setTrainFilled(false);
-    setQuestion((prev) => buildMathQuestion(level, prev.signature, mathSubMode));
+    setQuestion(buildMathQuestion(level, mathDecks, mathSubMode));
     answerLockRef.current = false;
   };
 
@@ -484,6 +541,15 @@ export function MathModule({
         </div>
       )}
       {/* COUNTING QUESTION (Level 1 & Level 2) */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={question.signature}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.22 }}
+          className="flex min-h-0 w-full flex-1 flex-col items-center justify-between"
+        >
       {question.kind === 'count' && (
         <div className="flex min-h-0 w-full max-w-4xl flex-1 flex-col items-center justify-between gap-2">
           <p className="shrink-0 text-center text-sm font-extrabold text-amber-900 md:text-xl">
@@ -977,6 +1043,8 @@ export function MathModule({
           </div>
         </div>
       )}
+        </motion.div>
+      </AnimatePresence>
     </GameShell>
   );
 }
