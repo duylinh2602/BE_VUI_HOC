@@ -24,7 +24,7 @@
 ## Cách 2: Build APK trực tiếp trên máy tính (Không cần mở Android Studio)
 
 Yêu cầu máy tính đã cài:
-- **Node.js 20+**
+- **Node.js 24+** *(bắt buộc cho Capacitor CLI 9)*
 - **JDK 21 (Temurin)** *(bắt buộc cho Capacitor 9 / Gradle 9.8.2 / AGP 9.4.1)*
 - **Android SDK Command-Line Tools** (đã thiết lập biến môi trường `ANDROID_HOME`)
 
